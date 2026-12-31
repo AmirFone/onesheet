@@ -2,7 +2,11 @@
 
 All your notes on one page, for macOS. Fast indenting, reminders on any row, and it stays out of screen shares.
 
-<img src="docs/screenshots/sheet.png" width="640" alt="White notes on midnight blue, with a blade of orange light down the right side. The current section is large, the others are small, and highlights are rounded pills">
+<img src="docs/screenshots/notes.gif" width="640" alt="Writing and indenting rows in one section, crossing one off so it slides below the open ones, resting on a folded section to see what it holds, blurring a section, and zooming out to see everything">
+
+When a reminder is due, it appears in the corner and comes back until you answer it.
+
+<img src="docs/screenshots/notification.gif" width="420" alt="A reminder popup with a sunrise along its bottom edge. One reminder is crossed off, the other is answered with Got it">
 
 ## Install
 
