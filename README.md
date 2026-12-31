@@ -2,7 +2,7 @@
 
 All your notes on one page, for macOS. Fast indenting, reminders on any row, and it stays out of screen shares.
 
-<img src="docs/screenshots/sheet.png" width="640" alt="White notes over a dim orange and navy gradient with a fine dot grid. Sections, nested rows, and rounded purple, green and yellow highlights">
+<img src="docs/screenshots/sheet.png" width="640" alt="White notes on midnight blue, with a blade of orange light down the right side. The current section is large, the others are small, and highlights are rounded pills">
 
 ## Install
 
@@ -23,16 +23,18 @@ Works on Apple silicon and Intel, macOS 13 or later.
 | Show or hide from anywhere | `⌃⌥N`, or the menu bar icon |
 | Indent, outdent | `Tab`, `Shift Tab` |
 | Cross off | `⌘↩`, or click the bullet |
-| Remind me | `⌘R`, or point at a row and click the clock. Type `3pm`, `in 20m`, `fri 2pm` |
+| Everything a row can do | Double click it, or right click |
+| Remind me | `⌘R`. Type `3pm`, `in 20m`, `fri 2pm` |
 | Highlight | `⌘1` to `⌘5` for the row, or select words first |
-| Move a row and everything under it | Drag its bullet, or `⌥↑`, `⌥↓`. Drag sideways to change the level |
+| Move a row and everything under it | `⌥↑`, `⌥↓`, or drag its bullet. Drag sideways to change the level |
+| Move a row to another section | Double click it, then **Move to section** |
 | Fold a row, fold everything | `⌘.`, `⇧⌘.` |
 | New section | `#` then Space |
 | Tag a person | `@name`, then `⌘` click it to see only their rows |
 
 A reminder appears in the corner of your screen and comes back every 10 minutes until you answer it. You can change the interval for one reminder or for all of them.
 
-The app is dark only. **Glow** in Settings sets how bright the background is.
+The light behind your notes moves aside for long rows and drifts very slowly. **Movement** in Settings sets how much, down to not at all.
 
 ## Privacy
 
@@ -48,4 +50,4 @@ npm test && npm run test:e2e
 ./scripts/build.sh
 ```
 
-Built with Tauri, ProseMirror and Solid. [MIT](LICENSE). The typeface is Host Grotesk, under the [Open Font License](docs/FONT-LICENSE.txt).
+Built with Tauri, ProseMirror and Solid. [MIT](LICENSE). The typeface is Mona Sans, under the [Open Font License](docs/FONT-LICENSE.txt).

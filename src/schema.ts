@@ -3,6 +3,15 @@ import { Schema, type Node } from "prosemirror-model"
 export const HIGHLIGHTS = ["yellow", "green", "purple", "blue", "pink"] as const
 export type Highlight = (typeof HIGHLIGHTS)[number]
 
+/** What each looks like now. The keys stay, because saved notes contain them. */
+export const HIGHLIGHT_NAMES: Record<Highlight, string> = {
+  yellow: "amber",
+  green: "cream",
+  purple: "blue",
+  blue: "sky",
+  pink: "orange",
+}
+
 export interface RowAttrs {
   id: string | null
   kind: "note" | "category"

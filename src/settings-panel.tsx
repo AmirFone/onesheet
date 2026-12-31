@@ -12,6 +12,7 @@ const TOGGLES: [Toggle, string][] = [
 ]
 
 const SHORTCUTS = [
+  ["Everything a row can do", "Double click"],
   ["Show or hide from anywhere", "⌃⌥N"],
   ["Indent and outdent", "⇥  ⇧⇥"],
   ["Cross off", "⌘↩"],
@@ -54,13 +55,13 @@ export function SettingsPanel(props: {
           )}
         </For>
         <label>
-          Glow
+          Movement
           <input
             type="range"
             min="0"
             max="100"
-            value={props.settings.glow}
-            onInput={(event) => props.onChange({ glow: event.currentTarget.valueAsNumber })}
+            value={props.settings.movement}
+            onInput={(event) => props.onChange({ movement: event.currentTarget.valueAsNumber })}
           />
         </label>
         <NagChoice minutes={props.settings.nagMinutes} onChange={(nagMinutes) => props.onChange({ nagMinutes })} />

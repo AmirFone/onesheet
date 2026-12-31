@@ -19,9 +19,13 @@ export interface SheetState {
   rows: OutlineRow[]
   views: RowView[]
   decorations: DecorationSet
+  /** The first row of the section shown large. */
+  focus: string | null
+  /** Keeps `focus` as it is while the pointer is down. */
+  held: boolean
 }
 
-type SheetChange = Partial<Pick<SheetState, "options" | "reminders">>
+type SheetChange = Partial<Pick<SheetState, "options" | "reminders" | "held">>
 
 const key = new PluginKey<SheetState>("sheet")
 
@@ -80,20 +84,28 @@ function derive(
   options: ViewOptions,
   reminders: SheetState["reminders"],
   carried = DecorationSet.empty,
+  held = false,
+  heldFocus: string | null = null,
 ): SheetState {
   const rows = outline(doc)
-  const views = viewRows(rows, options, rowIndexAt(rows, selection.head))
+  const caret = rowIndexAt(rows, selection.head)
+  const views = viewRows(rows, options, caret)
+  let section = rows[0]!.id
+  const sections = rows.map((row) => (section = row.kind === "category" ? row.id : section))
+  const focus = held && sections.includes(heldFocus) ? heldFocus : sections[caret]!
   const looks = rows.map((row, i): RowLook => {
     const { hidden, hasChildren, context } = views[i]!
     const classes = [
       hidden && "is-hidden",
       hasChildren && "has-children",
       context && "is-context",
+      !options.query.trim() && (sections[i] === focus ? "is-focus" : "is-far"),
+      i === caret && "is-here",
       rows.length === 1 && !row.node.content.size && "is-placeholder",
     ].filter(Boolean).join(" ")
     return { node: row.node, classes, reminder: row.checked ? undefined : reminders[row.id!] }
   })
-  return { options, reminders, rows, views, decorations: decorate(doc, rows, views, looks, carried) }
+  return { options, reminders, rows, views, decorations: decorate(doc, rows, views, looks, carried), focus, held }
 }
 
 /** Holds what is visible and keeps the outline valid after every edit. */
@@ -110,6 +122,8 @@ export function sheetPlugin(options: ViewOptions, reminders: SheetState["reminde
           change?.options ?? previous.options,
           change?.reminders ?? previous.reminders,
           previous.decorations.map(tr.mapping, tr.doc),
+          change?.held ?? previous.held,
+          previous.focus,
         )
       },
     },

@@ -1,100 +1,182 @@
 import { createEffect, onCleanup, onMount } from "solid-js"
 
-type Color = readonly [number, number, number]
-
-const NIGHT: Color = [15, 25, 58]
-const DEEP: Color = [9, 15, 37]
-const BLUE: Color = [30, 48, 96]
-const POWDER: Color = [138, 162, 208]
-const CREAM: Color = [228, 184, 164]
-const TANGERINE: Color = [214, 122, 76]
-const SAND: Color = [176, 132, 114]
-const HAZE: Color = [108, 124, 156]
-
-const DOT_GAP = 18
-/** The gradient is soft enough to work out on every third point and stretch. */
-const COARSE = 3
-
-const smooth = (from: number, to: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - from) / (to - from)))
-  return t * t * (3 - 2 * t)
+export interface Aim {
+  /** Where the current row is. A lower row draws the light further in. */
+  y: number
+  /** Text on screen, which the light never covers. */
+  edges: { top: number; right: number }[]
 }
-const mix = (a: Color, b: Color, t: number): Color => [
-  a[0] + (b[0] - a[0]) * t,
-  a[1] + (b[1] - a[1]) * t,
-  a[2] + (b[2] - a[2]) * t,
+
+/** The light from its dark side to its far side, as a share of the window's width from the bright edge. */
+const LIGHT: [number, string][] = [
+  [-0.105, "rgb(93 116 152 / 0)"],
+  [-0.075, "rgb(93 116 152 / 0.1)"],
+  [-0.06, "rgb(93 116 152 / 0.31)"],
+  [-0.045, "rgb(93 116 152 / 0.64)"],
+  [-0.03, "rgb(93 116 152)"],
+  [-0.015, "rgb(160 154 151)"],
+  [-0.002, "rgb(182 161 138)"],
+  [0.015, "rgb(182 83 27)"],
+  [0.03, "rgb(181 75 18)"],
+  [0.06, "rgb(173 80 36)"],
+  [0.09, "rgb(158 87 65)"],
+  [0.12, "rgb(134 97 94)"],
+  [0.15, "rgb(110 102 116)"],
+  [0.18, "rgb(94 106 127)"],
+  [0.2, "rgb(91 106 126)"],
 ]
-const dim = ([r, g, b]: Color, by: number): Color => [r * by, g * by, b * by]
+const FROM = LIGHT[0]![0]
+const TO = LIGHT.at(-1)![0]
+const FADE = 0.08
+const GAP = 8
+const WIDEST = 1000
+const STIFFNESS = 90
+const DAMPING = 17
 
-/** Tangerine light over a midnight sweep. Even at full glow it stays dark enough for white text. */
-function gradient(width: number, height: number, glow: number) {
-  const light = 0.23 + (glow / 100) * 0.22
-  const scale = Math.min(1, Math.max(0.3, height / 820))
-  const powder = dim(POWDER, light)
-  const cream = dim(CREAM, light)
-  const tangerine = dim(TANGERINE, light * 1.12)
-  const sand = dim(SAND, light * 0.85)
-  const haze = dim(HAZE, light * 0.85)
-  const edge = (x: number) => height * (0.5 - 0.37 * smooth(-0.08, 1.06, x / width))
+const DRIFT_FRAME = 160
+/** Points per painted line. The light is a blur, so neither this nor a Retina canvas can be seen. */
+const LINE = 2
 
-  return (x: number, y: number) => {
-    const slope = (edge(x + 2) - edge(x - 2)) / 4
-    const above = (edge(x) - y) / Math.hypot(1, slope) / scale
-    let color = mix(NIGHT, DEEP, smooth(-60, -460, above))
-    color = mix(color, BLUE, smooth(-190, -40, above) * (0.45 + light))
-    color = mix(color, powder, smooth(-76, -8, above))
-    color = mix(color, cream, smooth(-20, 8, above))
-    color = mix(color, tangerine, smooth(4, 56, above))
-    color = mix(color, mix(sand, haze, smooth(0.1, 0.85, x / width)), smooth(66, 300, above))
-    return { color, above }
-  }
+/** A slow wave down the light. No two periods share a rhythm, so the shape never visibly repeats. */
+const wave = (v: number, seconds: number, period: number, turns: number) =>
+  Math.sin(2 * Math.PI * (seconds / period + v * turns))
+
+/** When it is, and how far the light may wander: 0 is still, 1 is the default. */
+interface Drift {
+  seconds: number
+  amount: number
 }
 
-function paint(canvas: HTMLCanvasElement, glow: number) {
-  const width = canvas.clientWidth
-  const height = canvas.clientHeight
-  if (!width || !height) return
-  const at = gradient(width, height, glow)
+const edgeAt = (y: number, width: number, height: number, { seconds, amount }: Drift) => {
+  const v = y / Math.max(width, height)
+  const drift = amount * (0.028 * wave(v, seconds, 71, 0.55) + 0.016 * wave(v, seconds, -113, 0.9))
+  return width * (0.68 + 0.51 * v - 0.05 * v * v + drift)
+}
 
-  const small = document.createElement("canvas")
-  small.width = Math.ceil(width / COARSE)
-  small.height = Math.ceil(height / COARSE)
-  const image = new ImageData(small.width, small.height)
-  for (let y = 0, i = 0; y < small.height; y++) {
-    for (let x = 0; x < small.width; x++, i += 4) {
-      const { color } = at((x + 0.5) * COARSE, (y + 0.5) * COARSE)
-      const grain = Math.random() * 3
-      image.data[i] = color[0] + grain
-      image.data[i + 1] = color[1] + grain
-      image.data[i + 2] = color[2] + grain
-      image.data[i + 3] = 255
-    }
-  }
-  small.getContext("2d")!.putImageData(image, 0, 0)
+/** How wide the bands of color are at `y`, around 1. They swell and thin like wax. */
+const swellAt = (y: number, width: number, height: number, { seconds, amount }: Drift) => {
+  const v = y / Math.max(width, height)
+  return 1 + amount * (0.14 * wave(v, seconds, 89, 0.7) + 0.08 * wave(v, seconds, -137, 1.1))
+}
 
-  canvas.width = Math.round(width * devicePixelRatio)
-  canvas.height = Math.round(height * devicePixelRatio)
+export const edgesOf = (elements: Iterable<Element>): Aim["edges"] =>
+  [...elements].flatMap((element) => {
+    const { top, right, bottom, width } = element.getBoundingClientRect()
+    return width && bottom > 0 && top < innerHeight ? [{ top: Math.max(0, top), right }] : []
+  })
+
+/** How far the light moves right to clear all text, or left to lean toward the current row. */
+function restingPlace({ y, edges }: Aim, width: number, height: number, drift: Drift) {
+  const lean = width * 0.1 * (0.4 - Math.min(1, Math.max(0, y / height)))
+  const fade = FADE * Math.min(width, WIDEST)
+  return Math.max(lean, ...edges.map(({ top, right }) =>
+    right + GAP + fade * swellAt(top, width, height, drift) - edgeAt(top, width, height, drift)))
+}
+
+function strip(width: number) {
+  const canvas = document.createElement("canvas")
+  canvas.width = Math.ceil(width * (TO - FROM))
+  canvas.height = 1
   const context = canvas.getContext("2d")!
-  context.scale(devicePixelRatio, devicePixelRatio)
-  context.imageSmoothingQuality = "high"
-  context.drawImage(small, 0, 0, small.width * COARSE, small.height * COARSE)
-  for (let y = DOT_GAP / 2; y < height; y += DOT_GAP) {
-    for (let x = DOT_GAP / 2; x < width; x += DOT_GAP) {
-      const lit = smooth(-170, 20, at(x, y).above)
-      context.fillStyle = `rgb(255 236 214 / ${0.045 + lit * 0.13})`
-      context.beginPath()
-      context.arc(x, y, 0.8 + lit * 0.5, 0, Math.PI * 2)
-      context.fill()
-    }
-  }
+  const gradient = context.createLinearGradient(0, 0, canvas.width, 0)
+  for (const [at, color] of LIGHT) gradient.addColorStop((at - FROM) / (TO - FROM), color)
+  context.fillStyle = gradient
+  context.fillRect(0, 0, canvas.width, 1)
+  return canvas
 }
 
-/** Painted only when its size or glow changes, so it costs nothing while typing. */
-export function Backdrop(props: { glow: number; due?: boolean }) {
+/** A blade of light on a midnight ground. It drifts far slower than a lava lamp, and holds still for Reduce Motion. */
+export function Backdrop(props: { movement: number; aim: Aim }) {
   let canvas!: HTMLCanvasElement
-  const resized = new ResizeObserver(() => paint(canvas, props.glow))
-  createEffect(() => paint(canvas, props.glow))
-  onMount(() => resized.observe(canvas))
-  onCleanup(() => resized.disconnect())
-  return <canvas ref={canvas} class="backdrop" classList={{ "is-due": props.due }} aria-hidden="true" />
+  let light: HTMLCanvasElement | undefined
+  let place: number | undefined
+  /** How far the light still is from its resting place. The drift moves that place, never this. */
+  let away = 0
+  let speed = 0
+  let last = 0
+  let frame = 0
+  let rest: ReturnType<typeof setTimeout> | undefined
+  let drift: Drift = { seconds: 0, amount: 0 }
+
+  const paint = () => {
+    const { width, height } = canvas
+    const context = canvas.getContext("2d")!
+    const ground = context.createLinearGradient(0, 0, 0, height)
+    ground.addColorStop(0, "rgb(7 11 29)")
+    ground.addColorStop(1, "rgb(5 7 18)")
+    context.fillStyle = ground
+    context.fillRect(0, 0, width, height)
+    context.fillStyle = LIGHT.at(-1)![1]
+    const reach = FROM * Math.min(width, WIDEST)
+    for (let y = 0; y < height; y += LINE) {
+      const wide = light!.width * swellAt(y, width, height, drift)
+      const x = edgeAt(y, width, height, drift) + place! + reach * (wide / light!.width)
+      if (x > width) continue
+      context.drawImage(light!, x, y, wide, LINE)
+      const end = Math.floor(x + wide) - 1
+      if (end < width) context.fillRect(end, y, width - end, LINE)
+    }
+  }
+
+  const goal = () => restingPlace(props.aim, canvas.clientWidth, canvas.clientHeight, drift)
+
+  const calm = matchMedia("(prefers-reduced-motion: reduce)")
+  const readClock = () => (drift = { seconds: Date.now() / 1000, amount: calm.matches ? 0 : props.movement / 50 })
+
+  const move = (now: number) => {
+    const elapsed = Math.min(0.03, (now - last) / 1000)
+    last = now
+    readClock()
+    speed -= (away * STIFFNESS + speed * DAMPING) * elapsed
+    away += speed * elapsed
+    const settled = calm.matches || (Math.abs(away) < 0.2 && Math.abs(speed) < 2)
+    if (settled) away = speed = 0
+    place = goal() + away
+    paint()
+    frame = settled ? 0 : requestAnimationFrame(move)
+    if (settled && drift.amount) rest = setTimeout(wake, DRIFT_FRAME)
+  }
+
+  const wake = () => {
+    clearTimeout(rest)
+    if (frame || !light) return
+    last = performance.now()
+    frame = requestAnimationFrame(move)
+  }
+
+  const fit = () => {
+    if (!canvas.clientWidth || !canvas.clientHeight) return
+    canvas.width = canvas.clientWidth
+    canvas.height = canvas.clientHeight
+    light = strip(Math.min(canvas.width, WIDEST))
+    readClock()
+    away = speed = 0
+    place = goal()
+    paint()
+    wake()
+  }
+
+  createEffect(() => {
+    if (!light || !props.aim) return
+    readClock()
+    away = place! - goal()
+    wake()
+  })
+
+  const resized = new ResizeObserver(fit)
+  onMount(() => {
+    resized.observe(canvas)
+    calm.addEventListener("change", wake)
+  })
+  onCleanup(() => {
+    resized.disconnect()
+    calm.removeEventListener("change", wake)
+    cancelAnimationFrame(frame)
+    clearTimeout(rest)
+  })
+  return (
+    <div class="backdrop" aria-hidden="true">
+      <canvas ref={canvas} />
+    </div>
+  )
 }

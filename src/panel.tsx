@@ -1,7 +1,7 @@
 import "./styles.css"
 import { createSignal, For, onMount } from "solid-js"
 import { render } from "solid-js/web"
-import { Backdrop } from "./backdrop"
+import { Backdrop, edgesOf, type Aim } from "./backdrop"
 import { backend, on, type DueReminder } from "./backend"
 
 const VISIBLE_FOR = 60_000
@@ -11,10 +11,12 @@ const SEE_IT_CROSSED_OFF = 450
 function Panel() {
   const [due, setDue] = createSignal<DueReminder[]>([])
   const [crossed, setCrossed] = createSignal<string | null>(null)
+  const [aim, setAim] = createSignal<Aim>({ y: 0, edges: [] })
   let list!: HTMLElement
   let timer: ReturnType<typeof setTimeout>
 
   const fit = () => {
+    setAim({ y: 0, edges: edgesOf(list.querySelectorAll(".what, footer button")) })
     if (due().length) void backend.showPanel(Math.min(list.scrollHeight, 480))
     else void backend.hidePanel()
   }
@@ -47,7 +49,7 @@ function Panel() {
 
   return (
     <section ref={list} class="due" onMouseEnter={() => clearTimeout(timer)} onMouseLeave={settle}>
-      <Backdrop glow={50} />
+      <Backdrop movement={50} aim={aim()} />
       <For each={due()}>
         {(reminder) => (
           <article classList={{ "is-crossed": crossed() === reminder.id }}>

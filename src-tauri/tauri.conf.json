@@ -22,7 +22,7 @@
         "hiddenTitle": true,
         "trafficLightPosition": { "x": 16, "y": 22 },
         "theme": "Dark",
-        "backgroundColor": "#0f193a",
+        "backgroundColor": "#060a1c",
         "contentProtected": true,
         "visible": false
       },

@@ -15,8 +15,8 @@ export interface Settings {
   showInDock: boolean
   launchAtLogin: boolean
   hideDone: boolean
-  /** How bright the light behind the notes is, 0 to 100. */
-  glow: number
+  /** How far the light behind the notes wanders, 0 to 100. */
+  movement: number
 }
 
 export interface DueReminder {

@@ -2,13 +2,15 @@ import type { Command, EditorState } from "prosemirror-state"
 import type { EditorView } from "prosemirror-view"
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js"
 import { backend, createSaver, on, type Reminder, type Settings, type Sheet } from "./backend"
-import { Backdrop } from "./backdrop"
+import { Backdrop, edgesOf, type Aim } from "./backdrop"
 import * as commands from "./commands"
 import { createEditor } from "./editor"
+import { holdFocusWhilePressed } from "./focus"
 import { CLOCK, MORE } from "./icons"
 import { MentionList, mentionAt, type MentionTarget } from "./mention-list"
 import { people, type Person } from "./outline"
 import { Popover } from "./popover"
+import { RowMenu, type RowMenuTarget } from "./row-menu"
 import { ReminderPicker } from "./reminder-picker"
 import { HIGHLIGHTS, rowsFromDoc } from "./schema"
 import { SettingsPanel } from "./settings-panel"
@@ -37,11 +39,11 @@ export function App(props: { sheet: Sheet }) {
   const [typing, setTyping] = createSignal(false)
   const [menu, setMenu] = createSignal<{ kind: MenuKind; anchor: DOMRect } | null>(null)
   const [upcoming, setUpcoming] = createSignal<Upcoming[]>([])
-  const [due, setDue] = createSignal(false)
+  const [aim, setAim] = createSignal<Aim>({ y: 0, edges: [] })
   const [everyone, setEveryone] = createSignal<Person[]>([])
   const [reminderFor, setReminderFor] = createSignal<ReminderTarget | null>(null)
   const [mention, setMention] = createSignal<MentionTarget | null>(null)
-  const [selection, setSelection] = createSignal<{ x: number; y: number } | null>(null)
+  const [rowMenu, setRowMenu] = createSignal<RowMenuTarget | null>(null)
   const [settingsOpen, setSettingsOpen] = createSignal(false)
   const [problem, setProblem] = createSignal<string | null>(null)
 
@@ -106,7 +108,6 @@ export function App(props: { sheet: Sheet }) {
         .map((row) => ({ id: row.id!, text: row.node.textContent, at: reminders[row.id!]!.at }))
         .sort((a, b) => a.at - b.at),
     )
-    setDue(upcoming().some((entry) => entry.at <= Date.now()))
   }
 
   const openReminder = (id: string, anchor: DOMRect) =>
@@ -116,7 +117,7 @@ export function App(props: { sheet: Sheet }) {
     const { rows } = sheetState(state)
     const row = rows[rowIndexAt(rows, state.selection.head)]!
     const element = editor!.nodeDOM(row.pos) as HTMLElement
-    openReminder(row.id!, element.querySelector(".when")!.getBoundingClientRect())
+    openReminder(row.id!, element.querySelector(row.id! in sheetState(state).reminders ? ".when" : ".text")!.getBoundingClientRect())
     return true
   }
 
@@ -125,13 +126,49 @@ export function App(props: { sheet: Sheet }) {
     return true
   }
 
-  const refreshPopups = (state: EditorState) => {
+  let growing = false
+  const refreshPopups = () => {
     setMention(mentionAt(view, everyone()))
-    if (state.selection.empty || !view.hasFocus()) return setSelection(null)
-    const start = view.coordsAtPos(state.selection.from)
-    const end = view.coordsAtPos(state.selection.to, -1)
-    const x = start.top === end.top ? (start.left + end.right) / 2 : start.left + 60
-    setSelection({ x: Math.min(Math.max(x, 80), innerWidth - 80), y: start.top })
+  }
+
+  let showRowMenu: (() => void) | null = null
+  const openRowMenu = (event: MouseEvent, wholeRow: boolean) => {
+    const show = () => {
+      showRowMenu = null
+      const { rows } = sheetState(view.state)
+      const caret = rowIndexAt(rows, view.state.selection.head)
+      const row = rows[caret]!
+      const element = view.nodeDOM(row.pos) as HTMLElement
+      const home = rows.findLast((other, i) => i <= caret && other.kind === "category")
+      setRowMenu({
+        x: event.clientX,
+        row: element.querySelector(".text")!.getBoundingClientRect(),
+        wholeRow,
+        isSection: row.kind === "category",
+        checked: row.checked,
+        sections: rows
+          .filter((other) => other.kind === "category" && other !== home)
+          .map((other) => ({ id: other.id!, name: other.node.textContent || "New section" })),
+      })
+    }
+    if (growing) showRowMenu = show
+    else show()
+  }
+  const fromMenu = (command: Command) => {
+    setRowMenu(null)
+    run(command)
+  }
+
+  let aiming = 0
+  const aimLight = () => {
+    cancelAnimationFrame(aiming)
+    aiming = requestAnimationFrame(() => {
+      const here = view.dom.querySelector(".is-here")!.getBoundingClientRect()
+      setAim({
+        y: (here.top + here.bottom) / 2,
+        edges: edgesOf(view.dom.querySelectorAll(".row:not(.is-hidden) > :is(.text, .when.is-set)")),
+      })
+    })
   }
 
   onMount(() => {
@@ -140,7 +177,12 @@ export function App(props: { sheet: Sheet }) {
     view = createEditor(mount, sheet, {
       openReminder,
       filterPerson: (name) => filter(`@${name}`),
-      popupKey: (event) => mentionKey(event),
+      openRowMenu,
+      popupKey: (event) => {
+        const closes = rowMenu() && event.key === "Escape"
+        if (!["Meta", "Alt", "Shift", "Control"].includes(event.key)) setRowMenu(null)
+        return Boolean(closes) || mentionKey(event)
+      },
       changed(state, tr) {
         if (tr.docChanged) {
           save(() => rowsFromDoc(state.doc))
@@ -148,7 +190,17 @@ export function App(props: { sheet: Sheet }) {
           setTyping(true)
         }
         refreshUpcoming(state)
-        refreshPopups(state)
+        refreshPopups()
+        aimLight()
+      },
+      moving: () => {
+        growing = true
+        aimLight()
+      },
+      settled: () => {
+        growing = false
+        refreshPopups()
+        showRowMenu?.()
       },
       shortcuts: {
         "Mod-r": remindCurrentRow,
@@ -165,6 +217,9 @@ export function App(props: { sheet: Sheet }) {
     refreshUpcoming(view.state)
     if (firstRun) save(() => rowsFromDoc(view.state.doc))
     view.focus()
+    const stopHolding = holdFocusWhilePressed(view)
+    aimLight()
+    void document.fonts.ready.then(aimLight)
 
     const listeners = [
       on("reminders", (reminders) => view.dispatch(changeSheet(view.state.tr, { reminders }))),
@@ -177,18 +232,20 @@ export function App(props: { sheet: Sheet }) {
     ]
     const relabel = () => view.dispatch(changeSheet(view.state.tr, {}))
     const timer = setInterval(relabel, 30_000)
-    const blur = () => setSelection(null)
     /** Its menu is a separate system window that screen sharing would show. */
     const blockSystemMenu = (event: Event) => settings().hideFromCapture && event.preventDefault()
     const wake = () => setTyping(false)
     window.addEventListener("mousemove", wake)
     window.addEventListener("focus", relabel)
+    window.addEventListener("resize", aimLight)
     document.addEventListener("contextmenu", blockSystemMenu)
-    view.dom.addEventListener("blur", blur)
     onCleanup(() => {
       clearInterval(timer)
+      cancelAnimationFrame(aiming)
+      stopHolding()
       window.removeEventListener("mousemove", wake)
       window.removeEventListener("focus", relabel)
+      window.removeEventListener("resize", aimLight)
       document.removeEventListener("contextmenu", blockSystemMenu)
       listeners.forEach((listener) => void listener.then((stop) => stop()))
       view.destroy()
@@ -202,7 +259,7 @@ export function App(props: { sheet: Sheet }) {
 
   return (
     <>
-      <Backdrop glow={settings().glow} due={due()} />
+      <Backdrop movement={settings().movement} aim={aim()} />
       <header class="bar" classList={{ "is-quiet": typing() && !query() && !finding() }} data-tauri-drag-region>
         <Show when={finding() || query()}>
           <input
@@ -288,24 +345,19 @@ export function App(props: { sheet: Sheet }) {
         </p>
       </Show>
 
-      <main ref={mount} class="page" onScroll={() => (setSelection(null), setMention(null))} />
+      <main ref={mount} class="page" onScroll={() => (setMention(null), aimLight())} />
 
-      <Show when={selection()}>
-        {(at) => (
-          <div class="slip swatches" style={{ left: `${at().x}px`, top: `${at().y}px` }}>
-            <For each={HIGHLIGHTS}>
-              {(color) => (
-                <button
-                  data-color={color}
-                  aria-label={`Highlight ${color}`}
-                  onMouseDown={(event) => {
-                    event.preventDefault()
-                    run(commands.highlight(color))
-                  }}
-                />
-              )}
-            </For>
-          </div>
+      <Show when={rowMenu()}>
+        {(target) => (
+          <RowMenu
+            target={target()}
+            onHighlight={(color) => fromMenu(commands.highlight(color, target().wholeRow))}
+            onRemind={() => fromMenu(remindCurrentRow)}
+            onCrossOff={() => fromMenu(commands.toggleChecked)}
+            onMove={(direction) => run(direction === "up" ? commands.moveUp : commands.moveDown)}
+            onMoveTo={(section) => fromMenu(commands.moveToSection(section))}
+            onClose={() => setRowMenu(null)}
+          />
         )}
       </Show>
 

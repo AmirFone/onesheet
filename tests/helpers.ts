@@ -12,7 +12,7 @@ export const settings: Settings = {
   showInDock: false,
   launchAtLogin: true,
   hideDone: false,
-  glow: 50,
+  movement: 50,
 }
 
 /**

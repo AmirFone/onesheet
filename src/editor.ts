@@ -6,16 +6,21 @@ import { EditorView } from "prosemirror-view"
 import type { Sheet } from "./backend"
 import { sliceFromClipboard, textFromSlice } from "./clipboard"
 import * as commands from "./commands"
+import { updateInPlace } from "./focus"
 import { RowNodeView, type OpenReminder } from "./row-view"
 import { attrsOf, docFromRows } from "./schema"
-import { sheetPlugin } from "./sheet-state"
+import { caretAt, sheetPlugin } from "./sheet-state"
 
 export interface EditorHooks {
   openReminder: OpenReminder
+  openRowMenu: (event: MouseEvent, wholeRow: boolean) => void
   filterPerson: (name: string) => void
   /** Sees keys first; returns true when an open popup used the key. */
   popupKey: (event: KeyboardEvent) => boolean
   changed: (state: EditorState, tr: Transaction) => void
+  /** Runs on each frame while a section grows, then `settled` once. */
+  moving: () => void
+  settled: () => void
   shortcuts: Record<string, Command>
 }
 
@@ -86,6 +91,20 @@ export function createEditor(mount: HTMLElement, sheet: Sheet, hooks: EditorHook
       row: (node, view, _, decorations) => new RowNodeView(node, view, decorations, hooks.openReminder),
     },
     handleKeyDown: (_, event) => hooks.popupKey(event),
+    handleDOMEvents: {
+      dblclick(_, event) {
+        if (!(event.target as HTMLElement).closest("button")) hooks.openRowMenu(event, true)
+      },
+      contextmenu(view, event) {
+        event.preventDefault()
+        const at = view.posAtCoords({ left: event.clientX, top: event.clientY })
+        if (!at) return
+        const { from, to, empty } = view.state.selection
+        const onSelection = !empty && at.pos >= from && at.pos <= to
+        if (!onSelection) view.dispatch(caretAt(view.state.tr, at.pos))
+        hooks.openRowMenu(event, !onSelection)
+      },
+    },
     handleClick(_, __, event) {
       const person = (event.target as HTMLElement).closest<HTMLElement>(".mention")?.dataset.person
       if (!person || !event.metaKey) return false
@@ -93,7 +112,7 @@ export function createEditor(mount: HTMLElement, sheet: Sheet, hooks: EditorHook
       return true
     },
     dispatchTransaction(this: EditorView, tr) {
-      this.updateState(this.state.apply(tr))
+      updateInPlace(this, this.state.apply(tr), Boolean(tr.getMeta(commands.GLIDE)), hooks.moving, hooks.settled)
       hooks.changed(this.state, tr)
     },
   })

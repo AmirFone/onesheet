@@ -1,7 +1,7 @@
 import { Fragment, Slice } from "prosemirror-model"
 import { TextSelection, type Command, type EditorState, type Transaction } from "prosemirror-state"
 import { highlightType, newId, rowNode, rowType, type Highlight } from "./schema"
-import { ancestors, subtreeEnd, type DropSpot, type OutlineRow } from "./outline"
+import { ancestors, dropSpot, outline, subtreeEnd, type DropSpot, type OutlineRow } from "./outline"
 import { caretAt, rowIndexAt, sheetState } from "./sheet-state"
 
 export interface Block {
@@ -145,6 +145,10 @@ export const deleteForward: Command = (state, dispatch) => {
   return true
 }
 
+/** Marks an edit that moves rows, so they slide to their new place. */
+export const GLIDE = "glide"
+
+/** One line up or down, into the next group or section when this one ends. */
 function move(direction: -1 | 1): Command {
   return (state, dispatch) => {
     const { rows, from, to } = selectedBlock(state)
@@ -162,7 +166,11 @@ function move(direction: -1 | 1): Command {
     }
     const neighbour = rows[direction === -1 ? target : to]!
     const crossesCategory = neighbour.kind === "category" && depth === 0
-    if (neighbour.depth !== depth && !crossesCategory) return true
+    if (neighbour.depth !== depth && !crossesCategory) {
+      const before = direction === -1 ? target : neighbour.collapsed && neighbour.kind === "note" ? subtreeEnd(rows, to) : to + 1
+      const spot = dropSpot(rows, sheetState(state).views, from, to, before, rows[from]!.indent)
+      return dropBlock({ rows, from, selectedTo: to, to }, spot)(state, dispatch && ((tr) => dispatch(tr.scrollIntoView())))
+    }
     if (crossesCategory && direction === -1 && target === 0) return true
 
     const start = startOf(rows, from)
@@ -174,7 +182,7 @@ function move(direction: -1 | 1): Command {
     const offset = insertAt - start
     const { anchor, head } = state.selection
     tr.setSelection(TextSelection.create(tr.doc, anchor + offset, head + offset))
-    dispatch?.(tr.scrollIntoView())
+    dispatch?.(tr.setMeta(GLIDE, true).scrollIntoView())
     return true
   }
 }
@@ -218,8 +226,24 @@ export const dropBlock =
         tr.setSelection(TextSelection.create(tr.doc, anchor + offset, head + offset))
       }
     }
-    if (tr.docChanged) dispatch?.(tr)
+    if (tr.docChanged) dispatch?.(tr.setMeta(GLIDE, true))
     return true
+  }
+
+/** Files the row at the end of another section. The caret stays behind, to carry on here. */
+export const moveToSection =
+  (id: string): Command =>
+  (state, dispatch) => {
+    const block = selectedBlock(state)
+    const { rows, from, to } = block
+    const section = indexOfId(state, id)
+    if (section < 0 || rows[from]!.kind === "category") return false
+    const stay = rows[to]?.kind === "note" ? to : from - 1
+    const spot = dropSpot(rows, sheetState(state).views, from, to, subtreeEnd(rows, section), 0)
+    return dropBlock(block, spot)(state, dispatch && ((tr) => {
+      const left = stay >= 0 && outline(tr.doc).find((row) => row.id === rows[stay]!.id)
+      dispatch(left ? caretAt(tr, textEnd(left)) : tr)
+    }))
   }
 
 function setChecked(state: EditorState, indexes: number[], checked: boolean) {
@@ -311,10 +335,10 @@ export const addCategory: Command = (state, dispatch) => {
 
 /** Highlights the selection, or the whole row when nothing is selected. */
 export const highlight =
-  (color: Highlight): Command =>
+  (color: Highlight, wholeRow = false): Command =>
   (state, dispatch) => {
     let { from, to } = state.selection
-    if (from === to) {
+    if (from === to || wholeRow) {
       const { $head } = state.selection
       from = $head.start()
       to = $head.end()

@@ -54,7 +54,7 @@ export function MentionList(props: {
   return (
     <Show when={props.target}>
       {(target) => (
-        <ul class="card mention-list" role="listbox" style={{ left: `${target().x}px`, top: `${target().y + 4}px` }}>
+        <ul class="slip mention-list" role="listbox" style={{ left: `${target().x}px`, top: `${target().y + 4}px` }}>
           <For each={target().names}>
             {(name, i) => (
               <li

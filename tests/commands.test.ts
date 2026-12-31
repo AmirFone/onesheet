@@ -69,7 +69,8 @@ cases("Delete at the end of a row", c.deleteForward, {
 
 cases("move up", c.moveUp, {
   "swaps with the sibling above, subtrees included": [["a", "  b", "c|", "  d"], ["c|", "  d", "a", "  b"]],
-  "stays inside its parent": [["a", "  b|"], ["a", "  b|"]],
+  "leaves its parent at the top of the sheet": [["a", "  b|"], ["b|", "a"]],
+  "joins the group above, at the same level": [["a", "  a2", "b", "  c|", "  d"], ["a", "  a2", "  c|", "b", "  d"]],
   "crosses into the category above": [["# v", "a", "# w", "b|"], ["# v", "a", "b|", "# w"]],
   "moves a whole category": [["# v", "a", "# w|", "b"], ["# w|", "b", "# v", "a"]],
 })
@@ -78,6 +79,9 @@ cases("move down", c.moveDown, {
   "swaps with the sibling below": [["a|", "  b", "c", "  d"], ["c", "  d", "a|", "  b"]],
   "crosses into the category below": [["# v", "a|", "# w", "b"], ["# v", "# w", "a|", "b"]],
   "stops at the end": [["a", "b|"], ["a", "b|"]],
+  "joins the group below, at the same level": [["a", "  b|", "c", "  d"], ["a", "c", "  b|", "  d"]],
+  "leaves its group for the next section": [["# v", "a", "  b|", "# w", "c"], ["# v", "a", "# w", "b|", "c"]],
+  "passes a folded row instead of vanishing into it": [["a", "  b|", "+ c", "  d", "e"], ["a", "+ c", "  d", "b|", "e"]],
 })
 
 cases("check off", c.toggleChecked, {
@@ -98,6 +102,22 @@ describe("fold all", () => {
     const folded = press(sheet("# v\na\n# w\nb|\n  c"), c.foldAll)
     expect(visible(folded)).toEqual(["v", "w"])
     expect(visible(press(folded, c.foldAll))).toEqual(["v", "a", "w", "b", "c"])
+  })
+})
+
+describe("move to section", () => {
+  const to = (source: string, name: string) => {
+    const state = sheet(source)
+    return show(press(state, c.moveToSection(sheetState(state).rows.find((row) => row.node.textContent === name)!.id!)))
+  }
+  it("files the row and what is under it at the end, and leaves the caret behind", () => {
+    expect(to("# v\na|\n  a2\nb\n# w\nc\n  c2\n# y\nd", "w")).toBe("# v\nb|\n# w\nc\n  c2\na\n  a2\n# y\nd")
+  })
+  it("brings a nested row to the top level", () => {
+    expect(to("# v\na\n  b|\n# w", "w")).toBe("# v\na|\n# w\nb")
+  })
+  it("works upward too", () => {
+    expect(to("# v\na\n# w\nb|", "v")).toBe("# v\na\nb\n# w|")
   })
 })
 
