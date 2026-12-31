@@ -50,7 +50,7 @@ async function open(page: Page, path: string, sheet: Partial<Sheet>) {
         transformCallback: (handler: (event: unknown) => void) => (handlers.set(next, handler), next++),
         async invoke(command: string, args: Record<string, never>) {
           if (command === "plugin:event|listen") return listeners.push(args as never)
-          window.calls.push({ command, args: structuredClone(args) })
+          window.calls.push({ command, args })
           if (command === "load") return initial
           if (command === "set_reminder") {
             reminders[args.id!] = { at: args.at!, nagMinutes: args.nagMinutes!, nextAt: args.at! }
