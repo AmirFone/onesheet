@@ -1,8 +1,10 @@
+import { EditorState } from "prosemirror-state"
 import { undo } from "prosemirror-history"
 import { describe, expect, it } from "vitest"
 import * as c from "../src/commands"
 import { rowsFromDoc } from "../src/schema"
 import { changeSheet, sheetState } from "../src/sheet-state"
+import { dropSpot } from "../src/outline"
 import { ids, press, sheet, show, visible } from "./helpers"
 import type { Command } from "prosemirror-state"
 
@@ -99,6 +101,55 @@ describe("fold all", () => {
   })
 })
 
+describe("dragging a row by its bullet", () => {
+  /** Drops `id` in front of the row called `before` (or at the end), aiming for `depth`. */
+  const drag = (source: string, id: string, before: string | null, depth = 0) => {
+    const state = sheet(source)
+    const { rows, views } = sheetState(state)
+    const block = c.draggedBlock(state, id)!
+    const index = before ? rows.findIndex((row) => row.id === before) : rows.length
+    return press(state, c.dropBlock(block, dropSpot(rows, views, block.from, block.to, index, depth)))
+  }
+  const result = (...args: Parameters<typeof drag>) => show(drag(...args)).replaceAll("|", "")
+
+  it("moves a row to the top with everything under it", () => {
+    expect(result("a\nb\n  b2\nc\n  c2", "c", "a")).toBe("c\n  c2\na\nb\n  b2")
+  })
+  it("moves a row down", () => {
+    expect(result("a\n  a2\nb\nc", "a", "c")).toBe("b\na\n  a2\nc")
+  })
+  it("nests under the row above when aimed further right", () => {
+    expect(result("a\nb\nc", "c", "b", 1)).toBe("a\n  c\nb")
+  })
+  it("changes only the indent when dropped in place", () => {
+    expect(result("a\nb\n  b2", "b", null, 1)).toBe("a\n  b\n    b2")
+  })
+  it("cannot land deeper than the row above allows", () => {
+    expect(result("a\nb\nc", "c", "b", 9)).toBe("a\n  c\nb")
+  })
+  it("cannot pull the next row's nesting apart", () => {
+    expect(result("a\n  a2\nz", "z", "a2", 0)).toBe("a\n  z\n  a2")
+  })
+  it("lands after a folded row, never inside it", () => {
+    expect(result("+ a\n  a2\nb\nz", "z", "b", 1)).toBe("+ a\n  a2\nz\nb")
+  })
+  it("moves between categories", () => {
+    expect(result("# v\na\n# w\nb", "b", "a")).toBe("# v\nb\na\n# w")
+  })
+  it("moves a whole category, only between categories", () => {
+    expect(result("# v\na\na3\n# w\nb", "w", "a3")).toBe("# v\na\na3\n# w\nb")
+    expect(result("# v\na\n# w\nb", "w", "v")).toBe("# w\nb\n# v\na")
+  })
+  it("takes every selected row along", () => {
+    expect(result("z\na|\nb|\nc", "b", "z")).toBe("a\nb\nz\nc")
+  })
+  it("keeps the row's identity and undoes in one step", () => {
+    const state = drag("a\nb\nc", "c", "a")
+    expect(ids(state)).toEqual(["c", "a", "b"])
+    expect(ids(press(state, undo))).toEqual(["a", "b", "c"])
+  })
+})
+
 describe("row identity", () => {
   it("stays with the text when Enter is pressed at its start", () => {
     const state = press(sheet("|call"), c.newRow)
@@ -178,10 +229,14 @@ describe("any sequence of edits", () => {
           const visibleRows = rows.filter((_, i) => !sheetState(state).views[i]!.hidden)
           state = press(state, c.goToRow(visibleRows[random(visibleRows.length)]!.id!))
         }
-        if (random(5) === 0) state = state.apply(state.tr.insertText("x"))
+        if (random(5) === 0) state = state.apply(state.tr.insertText(random(2) ? "x" : " @sam "))
         state = press(state, all[random(all.length)]!)
 
         const after = sheetState(state)
+        const drawn = (set: typeof after.decorations) =>
+          set.find().map((d) => `${d.from}-${d.to} ${d.spec.classes ?? "mention"}`).sort()
+        const rebuilt = EditorState.create({ doc: state.doc, selection: state.selection, plugins: state.plugins })
+        expect(drawn(after.decorations)).toEqual(drawn(sheetState(rebuilt).decorations))
         after.rows.forEach((row, i) => {
           const above = after.rows[i - 1]?.depth ?? -1
           expect(row.depth).toBeLessThanOrEqual(above + 1)

@@ -12,6 +12,7 @@ export const settings: Settings = {
   showInDock: false,
   launchAtLogin: true,
   hideDone: false,
+  appearance: "paper",
 }
 
 /**

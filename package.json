@@ -1,6 +1,6 @@
 {
   "name": "onesheet",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,7 +11,6 @@
     "screenshots": "playwright test -c playwright.shots.config.ts"
   },
   "dependencies": {
-    "@fontsource-variable/atkinson-hyperlegible-next": "^6.0.1",
     "@tauri-apps/api": "^2.13.0",
     "chrono-node": "^2.10.4",
     "prosemirror-history": "^1.5.3",

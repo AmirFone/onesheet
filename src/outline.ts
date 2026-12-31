@@ -157,6 +157,29 @@ export function ancestorCollapsed(rows: OutlineRow[], index: number): boolean {
   return ancestors(rows, index).some((i) => rows[i]!.collapsed)
 }
 
+export interface DropSpot {
+  /** The row the block lands in front of, or the row count for the end. */
+  index: number
+  indent: number
+}
+
+/**
+ * Where rows `from` to `to` land when dropped in front of visible row `before`
+ * with the pointer at depth `wanted`. The depth is limited so that a drop never
+ * changes the nesting of the rows around it or disappears into a fold.
+ */
+export function dropSpot(rows: OutlineRow[], views: RowView[], from: number, to: number, before: number, wanted: number): DropSpot {
+  if (rows[from]!.kind === "category") {
+    const next = rows.findIndex((row, i) => i >= before && (i < from || i >= to) && row.kind === "category")
+    return { index: next < 0 ? rows.length : next, indent: 0 }
+  }
+  const above = rows.findLastIndex((_, i) => i < before && (i < from || i >= to) && !views[i]!.hidden)
+  const folded = above >= 0 && rows[above]!.collapsed && views[above]!.hasChildren
+  const deepest = above < 0 ? 0 : Math.max(0, rows[above]!.depth + (folded ? 0 : 1))
+  const shallowest = Math.min(deepest, Math.max(0, rows[before]?.depth ?? 0))
+  return { index: before, indent: Math.min(deepest, Math.max(shallowest, wanted)) }
+}
+
 export interface Person {
   name: string
   open: number

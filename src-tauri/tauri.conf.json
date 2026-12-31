@@ -14,13 +14,13 @@
       {
         "label": "main",
         "title": "Onesheet",
-        "width": 640,
-        "height": 760,
+        "width": 720,
+        "height": 820,
         "minWidth": 420,
         "minHeight": 320,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
-        "trafficLightPosition": { "x": 14, "y": 23 },
+        "trafficLightPosition": { "x": 16, "y": 24 },
         "contentProtected": true,
         "visible": false
       },

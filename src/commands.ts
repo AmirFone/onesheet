@@ -1,10 +1,10 @@
 import { Fragment, Slice } from "prosemirror-model"
 import { TextSelection, type Command, type EditorState, type Transaction } from "prosemirror-state"
 import { highlightType, newId, rowNode, rowType, type Highlight } from "./schema"
-import { ancestors, subtreeEnd, type OutlineRow } from "./outline"
+import { ancestors, subtreeEnd, type DropSpot, type OutlineRow } from "./outline"
 import { caretAt, rowIndexAt, sheetState } from "./sheet-state"
 
-interface Block {
+export interface Block {
   rows: OutlineRow[]
   from: number
   /** Just past the last row the selection touches. */
@@ -181,6 +181,46 @@ function move(direction: -1 | 1): Command {
 
 export const moveUp = move(-1)
 export const moveDown = move(1)
+
+/** What dragging the row's bullet picks up: the selection if it is in it. */
+export function draggedBlock(state: EditorState, id: string): Block | null {
+  const { rows } = sheetState(state)
+  const index = indexOfId(state, id)
+  if (index < 0) return null
+  const selected = selectedBlock(state)
+  const several = selected.selectedTo - selected.from > 1
+  if (several && index >= selected.from && index < selected.selectedTo) {
+    const depth = rows[selected.from]!.depth
+    if (rows.slice(selected.from, selected.to).every((row) => row.depth >= depth)) return selected
+  }
+  return { rows, from: index, selectedTo: index + 1, to: subtreeEnd(rows, index) }
+}
+
+export const dropBlock =
+  ({ rows, from, to }: Block, spot: DropSpot): Command =>
+  (state, dispatch) => {
+    const by = rows[from]!.kind === "category" ? 0 : spot.indent - rows[from]!.indent
+    const tr = state.tr
+    for (const row of rows.slice(from, to)) {
+      if (row.kind === "note") tr.setNodeAttribute(row.pos, "indent", row.indent + by)
+    }
+    if (spot.index < from || spot.index > to) {
+      const start = startOf(rows, from)
+      const end = endOf(rows, to - 1)
+      const content = tr.doc.slice(start, end).content
+      const { anchor, head } = state.selection
+      const carriesCaret = anchor > start && head > start && anchor < end && head < end
+      const target = spot.index < rows.length ? startOf(rows, spot.index) : state.doc.content.size
+      const insertAt = target > start ? target - (end - start) : target
+      tr.delete(start, end).insert(insertAt, content)
+      if (carriesCaret) {
+        const offset = insertAt - start
+        tr.setSelection(TextSelection.create(tr.doc, anchor + offset, head + offset))
+      }
+    }
+    if (tr.docChanged) dispatch?.(tr)
+    return true
+  }
 
 function setChecked(state: EditorState, indexes: number[], checked: boolean) {
   const { rows } = sheetState(state)

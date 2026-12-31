@@ -4,24 +4,28 @@ import { NagChoice } from "./nag-choice"
 
 type Toggle = { [Key in keyof Settings]: Settings[Key] extends boolean ? Key : never }[keyof Settings]
 
-const TOGGLES: { key: Toggle; label: string; detail: string }[] = [
-  { key: "hideFromCapture", label: "Hide from screen sharing", detail: "Others see your screen without the notes or reminders" },
-  { key: "launchAtLogin", label: "Open at login", detail: "Starts quietly in the menu bar" },
-  { key: "sound", label: "Reminder sound", detail: "Plays each time a reminder appears" },
-  { key: "showInDock", label: "Show in the Dock", detail: "Others can see the Dock icon when you share your screen" },
+const TOGGLES: [Toggle, string][] = [
+  ["hideFromCapture", "Hide from screen sharing"],
+  ["launchAtLogin", "Open at login"],
+  ["sound", "Reminder sound"],
+  ["showInDock", "Show in the Dock"],
+]
+
+const APPEARANCES: [Settings["appearance"], string][] = [
+  ["paper", "Paper"],
+  ["dark", "Dark"],
+  ["system", "Match Mac"],
 ]
 
 const SHORTCUTS = [
-  ["Show or hide Onesheet", "⌃⌥N"],
-  ["Indent, outdent", "⇥  ⇧⇥"],
+  ["Show or hide from anywhere", "⌃⌥N"],
+  ["Indent and outdent", "⇥  ⇧⇥"],
   ["Cross off", "⌘↩"],
+  ["Highlight the row or selection", "⌘1 to ⌘5"],
   ["Remind me", "⌘R"],
-  ["Highlight", "⇧⌘H"],
-  ["Move row up, down", "⌥↑  ⌥↓"],
-  ["Fold row, fold all", "⌘.  ⇧⌘."],
-  ["Make category", "# Space"],
-  ["Find", "⌘F"],
-  ["Hide done", "⇧⌘D"],
+  ["Move the row", "⌥↑  ⌥↓"],
+  ["Fold", "⌘."],
+  ["Start a section", "# then space"],
 ]
 
 export function SettingsPanel(props: {
@@ -31,30 +35,44 @@ export function SettingsPanel(props: {
 }) {
   return (
     <div
-      class="veil shade"
+      class="veil centered"
       onMouseDown={(event) => event.target === event.currentTarget && props.onClose()}
       onKeyDown={(event) => event.key === "Escape" && props.onClose()}
     >
-      <section class="card settings" role="dialog" aria-label="Settings">
-        <header>
-          <h2>Settings</h2>
-          <button class="plain" ref={(button) => queueMicrotask(() => button.focus())} onClick={props.onClose}>Close</button>
-        </header>
+      <section
+        ref={(section) => queueMicrotask(() => section.focus())}
+        class="slip settings"
+        role="dialog"
+        aria-label="Settings"
+        tabIndex={-1}
+      >
         <For each={TOGGLES}>
-          {(toggle) => (
+          {([key, label]) => (
             <label>
-              <span>{toggle.label}<small>{toggle.detail}</small></span>
+              {label}
               <input
                 type="checkbox"
                 role="switch"
-                checked={props.settings[toggle.key]}
-                onChange={(event) => props.onChange({ [toggle.key]: event.currentTarget.checked })}
+                checked={props.settings[key]}
+                onChange={(event) => props.onChange({ [key]: event.currentTarget.checked })}
               />
             </label>
           )}
         </For>
+        <div class="choice" role="group" aria-label="Appearance">
+          <For each={APPEARANCES}>
+            {([value, label]) => (
+              <button
+                type="button"
+                aria-pressed={value === props.settings.appearance}
+                onClick={() => props.onChange({ appearance: value })}
+              >
+                {label}
+              </button>
+            )}
+          </For>
+        </div>
         <NagChoice minutes={props.settings.nagMinutes} onChange={(nagMinutes) => props.onChange({ nagMinutes })} />
-        <h2>Shortcuts</h2>
         <dl>
           <For each={SHORTCUTS}>{([name, keys]) => <div><dt>{name}</dt><dd>{keys}</dd></div>}</For>
         </dl>

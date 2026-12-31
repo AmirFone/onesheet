@@ -1,4 +1,3 @@
-import "@fontsource-variable/atkinson-hyperlegible-next/wght.css"
 import "./styles.css"
 import { render } from "solid-js/web"
 import { App } from "./app"

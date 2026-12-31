@@ -40,29 +40,60 @@ export function rowIndexAt(rows: OutlineRow[], pos: number): number {
   return low
 }
 
-function derive(doc: EditorState["doc"], head: number, options: ViewOptions, reminders: SheetState["reminders"]): SheetState {
-  const rows = outline(doc)
-  const views = viewRows(rows, options, rowIndexAt(rows, head))
-  const decorations: Decoration[] = []
-  rows.forEach((row, i) => {
-    const view = views[i]!
-    const classes = [
-      view.hidden && "is-hidden",
-      view.hasChildren && "has-children",
-      view.context && "is-context",
-      rows.length === 1 && !row.node.content.size && "is-placeholder",
-    ].filter(Boolean)
-    const reminder = row.checked ? undefined : reminders[row.id!]
-    decorations.push(
-      Decoration.node(row.pos, row.pos + row.node.nodeSize, { class: classes.join(" ") }, { reminder }),
-    )
-    if (view.hidden) return
-    for (const { name, from, to } of mentionsIn(row.node.textContent)) {
-      const start = row.pos + 1
-      decorations.push(Decoration.inline(start + from, start + to, { class: "mention", "data-person": name }))
-    }
+/** What a row's decorations depend on. A row keeps them for as long as this holds. */
+interface RowLook {
+  node: OutlineRow["node"]
+  classes: string
+  reminder?: Reminder
+}
+
+const sameLook = (a: RowLook, b: RowLook) => a.node === b.node && a.classes === b.classes && a.reminder === b.reminder
+
+function decorateRow({ pos }: OutlineRow, look: RowLook, hidden: boolean): Decoration[] {
+  const mentions = hidden ? [] : mentionsIn(look.node.textContent)
+  return [
+    Decoration.node(pos, pos + look.node.nodeSize, { class: look.classes }, look),
+    ...mentions.map(({ name, from, to }) =>
+      Decoration.inline(pos + 1 + from, pos + 1 + to, { class: "mention", "data-person": name }),
+    ),
+  ]
+}
+
+/**
+ * Building a whole DecorationSet compares every row with every decoration, so a
+ * keystroke on a long sheet would take most of a frame. Only changed rows are redone.
+ */
+function decorate(doc: EditorState["doc"], rows: OutlineRow[], views: RowView[], looks: RowLook[], carried: DecorationSet) {
+  const current: Decoration[][] = rows.map(() => [])
+  for (const decoration of carried.find()) current[rowIndexAt(rows, decoration.from)]!.push(decoration)
+  const stale = rows.flatMap((_, i) => {
+    const drawn = current[i]!.filter((decoration) => decoration.spec.node)
+    return drawn.length === 1 && sameLook(drawn[0]!.spec as RowLook, looks[i]!) ? [] : [i]
   })
-  return { options, reminders, rows, views, decorations: DecorationSet.create(doc, decorations) }
+  const redraw = (indexes: number[]) => indexes.flatMap((i) => decorateRow(rows[i]!, looks[i]!, views[i]!.hidden))
+  if (stale.length > rows.length / 2) return DecorationSet.create(doc, redraw([...rows.keys()]))
+  return carried.remove(stale.flatMap((i) => current[i]!)).add(doc, redraw(stale))
+}
+
+function derive(
+  { doc, selection }: Pick<EditorState, "doc" | "selection">,
+  options: ViewOptions,
+  reminders: SheetState["reminders"],
+  carried = DecorationSet.empty,
+): SheetState {
+  const rows = outline(doc)
+  const views = viewRows(rows, options, rowIndexAt(rows, selection.head))
+  const looks = rows.map((row, i): RowLook => {
+    const { hidden, hasChildren, context } = views[i]!
+    const classes = [
+      hidden && "is-hidden",
+      hasChildren && "has-children",
+      context && "is-context",
+      rows.length === 1 && !row.node.content.size && "is-placeholder",
+    ].filter(Boolean).join(" ")
+    return { node: row.node, classes, reminder: row.checked ? undefined : reminders[row.id!] }
+  })
+  return { options, reminders, rows, views, decorations: decorate(doc, rows, views, looks, carried) }
 }
 
 /** Holds what is visible and keeps the outline valid after every edit. */
@@ -70,15 +101,15 @@ export function sheetPlugin(options: ViewOptions, reminders: SheetState["reminde
   return new Plugin<SheetState>({
     key,
     state: {
-      init: (_, state) => derive(state.doc, state.selection.head, options, reminders),
+      init: (_, state) => derive(state as EditorState, options, reminders),
       apply(tr, previous, _, state) {
         const change = tr.getMeta(key) as SheetChange | undefined
         if (!change && !tr.docChanged && !tr.selectionSet) return previous
         return derive(
-          state.doc,
-          state.selection.head,
+          state,
           change?.options ?? previous.options,
           change?.reminders ?? previous.reminders,
+          previous.decorations.map(tr.mapping, tr.doc),
         )
       },
     },

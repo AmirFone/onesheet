@@ -1,6 +1,6 @@
 import { Schema, type Node } from "prosemirror-model"
 
-export const HIGHLIGHTS = ["yellow", "green", "blue", "pink"] as const
+export const HIGHLIGHTS = ["yellow", "green", "purple", "blue", "pink"] as const
 export type Highlight = (typeof HIGHLIGHTS)[number]
 
 export interface RowAttrs {

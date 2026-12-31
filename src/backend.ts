@@ -15,6 +15,7 @@ export interface Settings {
   showInDock: boolean
   launchAtLogin: boolean
   hideDone: boolean
+  appearance: "paper" | "dark" | "system"
 }
 
 export interface DueReminder {

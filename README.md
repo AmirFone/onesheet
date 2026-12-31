@@ -2,7 +2,7 @@
 
 All your notes on one page, for macOS. Fast indenting, reminders on any row, and it stays out of screen shares.
 
-<img src="docs/screenshots/sheet-light.png" width="640" alt="A sheet with two open categories, nested rows, highlights, and reminder times in the right margin">
+<img src="docs/screenshots/sheet-light.png" width="640" alt="A white page with sections, nested rows, and purple, green and yellow highlights">
 
 ## Install
 
@@ -22,12 +22,12 @@ Works on Apple silicon and Intel, macOS 13 or later.
 |---|---|
 | Show or hide from anywhere | `⌃⌥N`, or the menu bar icon |
 | Indent, outdent | `Tab`, `Shift Tab` |
-| Cross off | `⌘↩`, or click the circle |
-| Remind me | `⌘R`, or click the right margin. Type `3pm`, `in 20m`, `fri 2pm` |
-| Highlight | Select words and pick a color, or `⇧⌘H` |
-| Move a row and everything under it | `⌥↑`, `⌥↓` |
+| Cross off | `⌘↩`, or click the bullet |
+| Remind me | `⌘R`, or point at a row and click the clock. Type `3pm`, `in 20m`, `fri 2pm` |
+| Highlight | `⌘1` to `⌘5` for the row, or select words first |
+| Move a row and everything under it | Drag its bullet, or `⌥↑`, `⌥↓`. Drag sideways to change the level |
 | Fold a row, fold everything | `⌘.`, `⇧⌘.` |
-| New category | `#` then Space |
+| New section | `#` then Space |
 | Tag a person | `@name`, then `⌘` click it to see only their rows |
 
 A reminder appears in the corner of your screen and comes back every 10 minutes until you answer it. You can change the interval for one reminder or for all of them.
@@ -46,4 +46,4 @@ npm test && npm run test:e2e
 ./scripts/build.sh
 ```
 
-Built with Tauri, ProseMirror and Solid. [MIT](LICENSE). Text is set in [Atkinson Hyperlegible Next](docs/FONT-LICENSE.txt).
+Built with Tauri, ProseMirror and Solid. [MIT](LICENSE).

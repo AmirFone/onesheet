@@ -46,6 +46,15 @@ impl Row {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Appearance {
+    #[default]
+    Paper,
+    Dark,
+    System,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -55,6 +64,7 @@ pub struct Settings {
     pub show_in_dock: bool,
     pub launch_at_login: bool,
     pub hide_done: bool,
+    pub appearance: Appearance,
 }
 
 impl Default for Settings {
@@ -66,6 +76,7 @@ impl Default for Settings {
             show_in_dock: false,
             launch_at_login: true,
             hide_done: false,
+            appearance: Appearance::default(),
         }
     }
 }
@@ -330,6 +341,7 @@ mod tests {
             serde_json::from_str(r#"{"rows":[],"settings":{"nagMinutes":5}}"#).unwrap();
         assert_eq!(sheet.settings.nag_minutes, 5);
         assert!(sheet.settings.hide_from_capture);
+        assert_eq!(sheet.settings.appearance, Appearance::Paper);
     }
 
     #[test]

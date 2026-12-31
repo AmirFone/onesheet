@@ -21,3 +21,10 @@ test("a repeat does not stack a second copy", async ({ page }) => {
   await page.evaluate((payload) => window.emit("due", payload), [due[0]])
   await expect(page.getByRole("article")).toHaveCount(2)
 })
+
+test("crossing off in the panel completes the row", async ({ page }) => {
+  await openPanel(page, due)
+  await page.getByRole("button", { name: "Cross off" }).first().click()
+  expect(await calls(page, "complete_row")).toEqual([{ id: "a" }])
+  await expect(page.getByRole("article")).toHaveCount(1)
+})
