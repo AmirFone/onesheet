@@ -2,7 +2,7 @@
 
 All your notes on one page, for macOS. Fast indenting, reminders on any row, and it stays out of screen shares.
 
-<img src="docs/screenshots/sheet-light.png" width="640" alt="A sheet of paper under a steel rod, with sections, nested rows, and purple, green and yellow highlights">
+<img src="docs/screenshots/sheet.png" width="640" alt="White notes over a dim orange and navy gradient with a fine dot grid. Sections, nested rows, and rounded purple, green and yellow highlights">
 
 ## Install
 
@@ -32,6 +32,8 @@ Works on Apple silicon and Intel, macOS 13 or later.
 
 A reminder appears in the corner of your screen and comes back every 10 minutes until you answer it. You can change the interval for one reminder or for all of them.
 
+The app is dark only. **Glow** in Settings sets how bright the background is.
+
 ## Privacy
 
 Everything stays in one file on your Mac: `~/Library/Application Support/com.amirfone.onesheet/notes.json`, with 14 days of backups beside it. The app never uses the network.
@@ -46,4 +48,4 @@ npm test && npm run test:e2e
 ./scripts/build.sh
 ```
 
-Built with Tauri, ProseMirror and Solid. [MIT](LICENSE).
+Built with Tauri, ProseMirror and Solid. [MIT](LICENSE). The typeface is Host Grotesk, under the [Open Font License](docs/FONT-LICENSE.txt).

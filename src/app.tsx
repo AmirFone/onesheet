@@ -2,6 +2,7 @@ import type { Command, EditorState } from "prosemirror-state"
 import type { EditorView } from "prosemirror-view"
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js"
 import { backend, createSaver, on, type Reminder, type Settings, type Sheet } from "./backend"
+import { Backdrop } from "./backdrop"
 import * as commands from "./commands"
 import { createEditor } from "./editor"
 import { CLOCK, MORE } from "./icons"
@@ -9,7 +10,6 @@ import { MentionList, mentionAt, type MentionTarget } from "./mention-list"
 import { people, type Person } from "./outline"
 import { Popover } from "./popover"
 import { ReminderPicker } from "./reminder-picker"
-import { Rod } from "./rod"
 import { HIGHLIGHTS, rowsFromDoc } from "./schema"
 import { SettingsPanel } from "./settings-panel"
 import { changeSheet, rowIndexAt, sheetState } from "./sheet-state"
@@ -37,6 +37,7 @@ export function App(props: { sheet: Sheet }) {
   const [typing, setTyping] = createSignal(false)
   const [menu, setMenu] = createSignal<{ kind: MenuKind; anchor: DOMRect } | null>(null)
   const [upcoming, setUpcoming] = createSignal<Upcoming[]>([])
+  const [due, setDue] = createSignal(false)
   const [everyone, setEveryone] = createSignal<Person[]>([])
   const [reminderFor, setReminderFor] = createSignal<ReminderTarget | null>(null)
   const [mention, setMention] = createSignal<MentionTarget | null>(null)
@@ -105,6 +106,7 @@ export function App(props: { sheet: Sheet }) {
         .map((row) => ({ id: row.id!, text: row.node.textContent, at: reminders[row.id!]!.at }))
         .sort((a, b) => a.at - b.at),
     )
+    setDue(upcoming().some((entry) => entry.at <= Date.now()))
   }
 
   const openReminder = (id: string, anchor: DOMRect) =>
@@ -200,6 +202,7 @@ export function App(props: { sheet: Sheet }) {
 
   return (
     <>
+      <Backdrop glow={settings().glow} due={due()} />
       <header class="bar" classList={{ "is-quiet": typing() && !query() && !finding() }} data-tauri-drag-region>
         <Show when={finding() || query()}>
           <input
@@ -245,8 +248,6 @@ export function App(props: { sheet: Sheet }) {
           </For>
         </nav>
       </Show>
-
-      <Rod />
 
       <Show when={menu()} keyed>
         {({ kind, anchor }) => (

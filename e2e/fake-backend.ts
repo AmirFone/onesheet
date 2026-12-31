@@ -21,7 +21,7 @@ const settings: Settings = {
   showInDock: false,
   launchAtLogin: true,
   hideDone: false,
-  appearance: "paper",
+  glow: 50,
 }
 
 export const row = (text: string, indent = 0, extra: Partial<Row> = {}): Row => ({

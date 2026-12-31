@@ -1,8 +1,8 @@
 import "./styles.css"
 import { createSignal, For, onMount } from "solid-js"
 import { render } from "solid-js/web"
+import { Backdrop } from "./backdrop"
 import { backend, on, type DueReminder } from "./backend"
-import { Rod } from "./rod"
 
 const VISIBLE_FOR = 60_000
 const SEE_IT_CROSSED_OFF = 450
@@ -47,7 +47,7 @@ function Panel() {
 
   return (
     <section ref={list} class="due" onMouseEnter={() => clearTimeout(timer)} onMouseLeave={settle}>
-      <Rod />
+      <Backdrop glow={50} />
       <For each={due()}>
         {(reminder) => (
           <article classList={{ "is-crossed": crossed() === reminder.id }}>

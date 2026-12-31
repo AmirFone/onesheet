@@ -11,12 +11,6 @@ const TOGGLES: [Toggle, string][] = [
   ["showInDock", "Show in the Dock"],
 ]
 
-const APPEARANCES: [Settings["appearance"], string][] = [
-  ["paper", "Paper"],
-  ["dark", "Dark"],
-  ["system", "Match Mac"],
-]
-
 const SHORTCUTS = [
   ["Show or hide from anywhere", "⌃⌥N"],
   ["Indent and outdent", "⇥  ⇧⇥"],
@@ -59,19 +53,16 @@ export function SettingsPanel(props: {
             </label>
           )}
         </For>
-        <div class="choice" role="group" aria-label="Appearance">
-          <For each={APPEARANCES}>
-            {([value, label]) => (
-              <button
-                type="button"
-                aria-pressed={value === props.settings.appearance}
-                onClick={() => props.onChange({ appearance: value })}
-              >
-                {label}
-              </button>
-            )}
-          </For>
-        </div>
+        <label>
+          Glow
+          <input
+            type="range"
+            min="0"
+            max="100"
+            value={props.settings.glow}
+            onInput={(event) => props.onChange({ glow: event.currentTarget.valueAsNumber })}
+          />
+        </label>
         <NagChoice minutes={props.settings.nagMinutes} onChange={(nagMinutes) => props.onChange({ nagMinutes })} />
         <dl>
           <For each={SHORTCUTS}>{([name, keys]) => <div><dt>{name}</dt><dd>{keys}</dd></div>}</For>

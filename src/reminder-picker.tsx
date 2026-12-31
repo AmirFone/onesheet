@@ -24,7 +24,7 @@ export function ReminderPicker(props: {
   }
 
   return (
-    <Popover label="Reminder" anchor={props.anchor} width={268} onClose={props.onClose}>
+    <Popover label="Reminder" anchor={props.anchor} width={300} onClose={props.onClose}>
       <form
         onSubmit={(event) => {
           event.preventDefault()

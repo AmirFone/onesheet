@@ -15,7 +15,8 @@ export interface Settings {
   showInDock: boolean
   launchAtLogin: boolean
   hideDone: boolean
-  appearance: "paper" | "dark" | "system"
+  /** How bright the light behind the notes is, 0 to 100. */
+  glow: number
 }
 
 export interface DueReminder {

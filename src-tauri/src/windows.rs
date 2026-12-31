@@ -10,7 +10,7 @@ use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, WebviewWindow};
 
 const PANEL_WIDTH: f64 = 340.0;
 const PANEL_MARGIN: f64 = 12.0;
-const PANEL_CORNER_RADIUS: f64 = 10.0;
+const PANEL_CORNER_RADIUS: f64 = 16.0;
 
 pub fn main_window(app: &AppHandle) -> WebviewWindow {
     app.get_webview_window("main").expect("main window exists")

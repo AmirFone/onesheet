@@ -21,6 +21,8 @@
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
         "trafficLightPosition": { "x": 16, "y": 22 },
+        "theme": "Dark",
+        "backgroundColor": "#0f193a",
         "contentProtected": true,
         "visible": false
       },
@@ -34,6 +36,7 @@
         "decorations": false,
         "alwaysOnTop": true,
         "acceptFirstMouse": true,
+        "theme": "Dark",
         "contentProtected": true,
         "focus": false,
         "visible": false

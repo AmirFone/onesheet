@@ -1,7 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <rect x="101" y="101" width="822" height="822" rx="184" fill="#fff" stroke="#d9d9d9" stroke-width="2"/>
-  <rect x="368" y="446" width="396" height="132" fill="#fff06b"/>
-  <g stroke="#111" stroke-width="40" stroke-linecap="round">
-    <path d="M296 334h384M400 512h332M400 690h216"/>
+  <defs>
+    <linearGradient id="night" x1="0.3" y1="0" x2="0.62" y2="1">
+      <stop offset="0" stop-color="#8b6a5e"/>
+      <stop offset="0.22" stop-color="#c96f3f"/>
+      <stop offset="0.36" stop-color="#d9a78c"/>
+      <stop offset="0.44" stop-color="#6f8fc4"/>
+      <stop offset="0.58" stop-color="#22396f"/>
+      <stop offset="1" stop-color="#0b1330"/>
+    </linearGradient>
+  </defs>
+  <rect x="101" y="101" width="822" height="822" rx="184" fill="url(#night)"/>
+  <rect x="352" y="446" width="428" height="132" rx="52" fill="#ecc784"/>
+  <g stroke-width="44" stroke-linecap="round">
+    <path stroke="#fff" d="M296 334h384M400 690h216"/>
+    <path stroke="#101a3a" d="M412 512h308"/>
   </g>
 </svg>

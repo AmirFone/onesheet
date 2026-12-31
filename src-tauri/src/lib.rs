@@ -18,7 +18,7 @@ use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use reminders::Reminder;
-use store::{Appearance, Row, Settings, Sheet, Store};
+use store::{Row, Settings, Sheet, Store};
 
 const TICK: Duration = Duration::from_millis(500);
 const TOGGLE_SHORTCUT: &str = "ctrl+alt+n";
@@ -114,11 +114,6 @@ fn apply_settings(app: &AppHandle, settings: &Settings) -> Result<(), Box<dyn st
     for window in [windows::main_window(app), windows::panel_window(app)] {
         window.set_content_protected(settings.hide_from_capture)?;
     }
-    app.set_theme(match settings.appearance {
-        Appearance::Paper => Some(tauri::Theme::Light),
-        Appearance::Dark => Some(tauri::Theme::Dark),
-        Appearance::System => None,
-    });
     app.set_activation_policy(if settings.show_in_dock {
         tauri::ActivationPolicy::Regular
     } else {

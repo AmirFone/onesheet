@@ -107,6 +107,8 @@ test("a reminder is set on a row from its clock", async ({ page }) => {
   await openSheet(page, [row("call the bank")])
   await page.locator(".row").hover()
   await page.locator(".row .when").click()
+  const popup = page.getByRole("dialog", { name: "Reminder" })
+  expect(await popup.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0)
   await page.getByLabel("When").fill("in 20m")
   await page.getByRole("button", { name: "15", exact: true }).click()
   await page.locator(".confirm").click()
@@ -205,8 +207,49 @@ test("the toolbar steps back while typing and returns with the mouse", async ({ 
   await expect(page.locator(".bar")).toHaveCSS("opacity", "1")
 })
 
-test("the steel rod catches the light where the pointer is", async ({ page }) => {
+/** The brightest and the average color of the painted background, 0 to 1. */
+const backdrop = (page: Page) =>
+  page.locator(".backdrop").evaluate((canvas: HTMLCanvasElement) => {
+    const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height)
+    const linear = (value: number) => (value <= 10 ? value / 3295 : ((value / 255 + 0.055) / 1.055) ** 2.4)
+    let brightest = 0
+    let sum = 0
+    let warm = 0
+    for (let i = 0; i < data.length; i += 4) {
+      const light = 0.2126 * linear(data[i]!) + 0.7152 * linear(data[i + 1]!) + 0.0722 * linear(data[i + 2]!)
+      brightest = Math.max(brightest, light)
+      sum += light
+      if (data[i]! > data[i + 2]! + 20) warm++
+    }
+    return { brightest, average: (sum * 4) / data.length, warm: (warm * 4) / data.length }
+  })
+
+test("the background is a tangerine and navy gradient, not black, and still dark", async ({ page }) => {
   await openSheet(page, [row("a")])
-  await page.mouse.move(210, 300)
-  await expect.poll(() => page.locator(".rod").evaluate((rod) => rod.style.getPropertyValue("--light"))).toBe("210px")
+  const { average, warm } = await backdrop(page)
+  expect(warm).toBeGreaterThan(0.12)
+  expect(average).toBeGreaterThan(0.01)
+  expect(average).toBeLessThan(0.06)
+})
+
+test("white text is readable anywhere on the background, even at full glow", async ({ page }) => {
+  await openSheet(page, [row("a")])
+  const before = await backdrop(page)
+  await page.getByRole("button", { name: "Menu" }).click()
+  await page.getByRole("button", { name: "Settings" }).click()
+  await page.getByLabel("Glow").fill("100")
+  const after = await backdrop(page)
+  expect(after.average).toBeGreaterThan(before.average)
+  expect(1.05 / (after.brightest + 0.05)).toBeGreaterThan(4.5)
+  expect((await calls(page, "set_settings")).at(-1)).toMatchObject({ settings: { glow: 100 } })
+})
+
+test("a highlight is one rounded pill with dark text, even around a tagged person", async ({ page }) => {
+  await openSheet(page, [row("ask @priya today")])
+  await caretAtEndOf(page, "ask")
+  await page.keyboard.press("Meta+1")
+  const mark = page.locator("mark")
+  await expect(mark).toHaveCount(1)
+  await expect(mark).toHaveCSS("color", "rgb(16, 26, 58)")
+  expect(await mark.evaluate((element) => parseFloat(getComputedStyle(element).borderTopLeftRadius))).toBeGreaterThan(5)
 })
