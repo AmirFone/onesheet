@@ -204,3 +204,9 @@ test("the toolbar steps back while typing and returns with the mouse", async ({ 
   await page.mouse.move(200, 300)
   await expect(page.locator(".bar")).toHaveCSS("opacity", "1")
 })
+
+test("the steel rod catches the light where the pointer is", async ({ page }) => {
+  await openSheet(page, [row("a")])
+  await page.mouse.move(210, 300)
+  await expect.poll(() => page.locator(".rod").evaluate((rod) => rod.style.getPropertyValue("--light"))).toBe("210px")
+})

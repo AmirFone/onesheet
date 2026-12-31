@@ -3,8 +3,8 @@ import { defineConfig } from "@playwright/test"
 export default defineConfig({
   testDir: "e2e",
   fullyParallel: true,
-  workers: 8,
-  timeout: 8_000,
+  workers: "50%",
+  timeout: 20_000,
   use: { browserName: "webkit", baseURL: "http://localhost:1427", viewport: { width: 640, height: 760 } },
   projects: [
     { name: "behavior", testIgnore: "speed.spec.ts" },

@@ -2,7 +2,7 @@
 
 All your notes on one page, for macOS. Fast indenting, reminders on any row, and it stays out of screen shares.
 
-<img src="docs/screenshots/sheet-light.png" width="640" alt="A white page with sections, nested rows, and purple, green and yellow highlights">
+<img src="docs/screenshots/sheet-light.png" width="640" alt="A sheet of paper under a steel rod, with sections, nested rows, and purple, green and yellow highlights">
 
 ## Install
 

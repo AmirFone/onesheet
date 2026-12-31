@@ -9,6 +9,7 @@ import { MentionList, mentionAt, type MentionTarget } from "./mention-list"
 import { people, type Person } from "./outline"
 import { Popover } from "./popover"
 import { ReminderPicker } from "./reminder-picker"
+import { Rod } from "./rod"
 import { HIGHLIGHTS, rowsFromDoc } from "./schema"
 import { SettingsPanel } from "./settings-panel"
 import { changeSheet, rowIndexAt, sheetState } from "./sheet-state"
@@ -244,6 +245,8 @@ export function App(props: { sheet: Sheet }) {
           </For>
         </nav>
       </Show>
+
+      <Rod />
 
       <Show when={menu()} keyed>
         {({ kind, anchor }) => (
