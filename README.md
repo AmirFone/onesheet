@@ -1,0 +1,49 @@
+# Onesheet
+
+All your notes on one page, for macOS. Fast indenting, reminders on any row, and it stays out of screen shares.
+
+<img src="docs/screenshots/sheet-light.png" width="640" alt="A sheet with two open categories, nested rows, highlights, and reminder times in the right margin">
+
+## Install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/AmirFone/onesheet/main/scripts/install.sh | bash
+```
+
+Run it again to update. Your notes are kept.
+
+Or download [Onesheet.dmg](https://github.com/AmirFone/onesheet/releases/latest/download/Onesheet.dmg). The app is not notarized by Apple, so the first time you open it macOS will refuse: go to System Settings → Privacy & Security and choose **Open Anyway**.
+
+Works on Apple silicon and Intel, macOS 13 or later.
+
+## Use
+
+| | |
+|---|---|
+| Show or hide from anywhere | `⌃⌥N`, or the menu bar icon |
+| Indent, outdent | `Tab`, `Shift Tab` |
+| Cross off | `⌘↩`, or click the circle |
+| Remind me | `⌘R`, or click the right margin. Type `3pm`, `in 20m`, `fri 2pm` |
+| Highlight | Select words and pick a color, or `⇧⌘H` |
+| Move a row and everything under it | `⌥↑`, `⌥↓` |
+| Fold a row, fold everything | `⌘.`, `⇧⌘.` |
+| New category | `#` then Space |
+| Tag a person | `@name`, then `⌘` click it to see only their rows |
+
+A reminder appears in the corner of your screen and comes back every 10 minutes until you answer it. You can change the interval for one reminder or for all of them.
+
+## Privacy
+
+Everything stays in one file on your Mac: `~/Library/Application Support/com.amirfone.onesheet/notes.json`, with 14 days of backups beside it. The app never uses the network.
+
+The notes and reminders are left out of screenshots, recordings and screen shares. Apple does not promise this for every capture method, so check it once in the meeting app you use. The menu bar icon stays visible.
+
+## Build
+
+```sh
+npm install
+npm test && npm run test:e2e
+./scripts/build.sh
+```
+
+Built with Tauri, ProseMirror and Solid. [MIT](LICENSE). Text is set in [Atkinson Hyperlegible Next](docs/FONT-LICENSE.txt).

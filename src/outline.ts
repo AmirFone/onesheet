@@ -1,0 +1,177 @@
+import type { Node } from "prosemirror-model"
+import { attrsOf, newId, type RowAttrs } from "./schema"
+import type { Transaction } from "prosemirror-state"
+
+export interface OutlineRow extends RowAttrs {
+  pos: number
+  node: Node
+  /** Categories sit above every note, so one rule covers both kinds of nesting. */
+  depth: number
+}
+
+export function outline(doc: Node): OutlineRow[] {
+  const rows: OutlineRow[] = []
+  doc.forEach((node, pos) => {
+    const attrs = attrsOf(node)
+    rows.push({ ...attrs, pos, node, depth: attrs.kind === "category" ? -1 : attrs.indent })
+  })
+  return rows
+}
+
+/** Index just past the last descendant of `rows[index]`. */
+export function subtreeEnd(rows: OutlineRow[], index: number): number {
+  let end = index + 1
+  while (end < rows.length && rows[end]!.depth > rows[index]!.depth) end++
+  return end
+}
+
+export function ancestors(rows: OutlineRow[], index: number): number[] {
+  const found: number[] = []
+  let depth = rows[index]!.depth
+  for (let i = index - 1; i >= 0 && depth > -1; i--) {
+    if (rows[i]!.depth < depth) {
+      found.push(i)
+      depth = rows[i]!.depth
+    }
+  }
+  return found
+}
+
+/**
+ * Restores the outline invariants after any edit: every row has a unique id,
+ * and no row is more than one level deeper than its parent. Siblings stay
+ * siblings when the row above them is deleted.
+ */
+export function normalize(doc: Node, tr: Transaction): boolean {
+  const seen = new Set<string>()
+  const stack: { was: number; now: number }[] = []
+  let changed = false
+
+  for (const row of outline(doc)) {
+    const set = (name: keyof RowAttrs, value: unknown) => {
+      if (row[name] === value) return
+      tr.setNodeAttribute(row.pos, name, value)
+      changed = true
+    }
+    if (!row.id || seen.has(row.id)) {
+      const id = newId()
+      set("id", id)
+      seen.add(id)
+    } else {
+      seen.add(row.id)
+    }
+    if (row.kind === "category") {
+      stack.length = 0
+      set("indent", 0)
+      set("checked", false)
+      continue
+    }
+    while (stack.length && stack.at(-1)!.was >= row.indent) stack.pop()
+    const now = stack.length ? stack.at(-1)!.now + 1 : 0
+    stack.push({ was: row.indent, now })
+    set("indent", now)
+  }
+  return changed
+}
+
+export interface ViewOptions {
+  query: string
+  hideDone: boolean
+}
+
+export interface RowView {
+  hidden: boolean
+  hasChildren: boolean
+  /** Shown only to give a search match its place in the outline. */
+  context: boolean
+}
+
+export const MENTION = /(^|[\s(])@([\p{L}\p{N}](?:[\p{L}\p{N}_.-]*[\p{L}\p{N}])?)/gu
+
+export function mentionsIn(text: string): { name: string; from: number; to: number }[] {
+  return [...text.matchAll(MENTION)].map((match) => {
+    const from = match.index + match[1]!.length
+    return { name: match[2]!, from, to: from + match[2]!.length + 1 }
+  })
+}
+
+function matches(text: string, query: string): boolean {
+  if (/^@\S+$/.test(query)) {
+    const name = query.slice(1)
+    return mentionsIn(text).some((mention) => mention.name.toLowerCase() === name)
+  }
+  const lower = text.toLowerCase()
+  return query.split(/\s+/).every((word) => lower.includes(word))
+}
+
+/** Decides what is on screen. `current` (the caret's row) never vanishes mid-edit. */
+export function viewRows(rows: OutlineRow[], options: ViewOptions, current = -1): RowView[] {
+  const query = options.query.trim().toLowerCase()
+  const views: RowView[] = rows.map((row, i) => ({
+    hidden: false,
+    hasChildren: (rows[i + 1]?.depth ?? -1) > row.depth,
+    context: false,
+  }))
+
+  if (query) {
+    for (const view of views) view.hidden = true
+    for (let i = 0; i < rows.length; i++) {
+      if (!matches(rows[i]!.node.textContent, query)) continue
+      for (let j = i; j < subtreeEnd(rows, i); j++) {
+        views[j]!.hidden = false
+        views[j]!.context = false
+      }
+      for (const j of ancestors(rows, i)) {
+        if (views[j]!.hidden) Object.assign(views[j]!, { hidden: false, context: true })
+      }
+    }
+  } else {
+    for (let i = 0; i < rows.length; i++) {
+      if (!rows[i]!.collapsed || !views[i]!.hasChildren) continue
+      const end = subtreeEnd(rows, i)
+      for (let j = i + 1; j < end; j++) views[j]!.hidden = true
+      i = end - 1
+    }
+  }
+
+  if (options.hideDone) {
+    const openDepths: number[] = []
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const { depth, checked } = rows[i]!
+      let openBelow = false
+      while (openDepths.length && openDepths.at(-1)! > depth) {
+        openDepths.pop()
+        openBelow = true
+      }
+      if (checked && !openBelow) views[i]!.hidden = true
+      else openDepths.push(depth)
+    }
+  }
+
+  const caret = views[current]
+  if (caret && !ancestorCollapsed(rows, current)) caret.hidden = false
+  return views
+}
+
+export function ancestorCollapsed(rows: OutlineRow[], index: number): boolean {
+  return ancestors(rows, index).some((i) => rows[i]!.collapsed)
+}
+
+export interface Person {
+  name: string
+  open: number
+}
+
+/** Everyone tagged on the sheet, those with the most open rows first. */
+export function people(rows: OutlineRow[]): Person[] {
+  const found = new Map<string, Person>()
+  for (const row of rows) {
+    const names = new Set(mentionsIn(row.node.textContent).map((mention) => mention.name))
+    for (const name of names) {
+      const person = found.get(name.toLowerCase()) ?? { name, open: 0 }
+      if (!row.checked) person.open++
+      found.set(name.toLowerCase(), person)
+    }
+  }
+  return [...found.values()].sort((a, b) => b.open - a.open || a.name.localeCompare(b.name))
+}
