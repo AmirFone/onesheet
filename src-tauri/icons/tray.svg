@@ -1,3 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44">
-  <path d="M8 12h22M15 22h21M15 32h13" fill="none" stroke="#000" stroke-width="3.6" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22">
+  <defs>
+    <mask id="cut">
+      <rect width="22" height="22" fill="#fff"/>
+      <circle cx="-10" cy="27" r="30.6" fill="none" stroke="#000" stroke-width="1.7"/>
+      <path d="M5.5 8.5h1.5v1.5h-1.5zM5.5 12h1.5v1.5h-1.5zM5.5 15.5h1.5v1.5h-1.5zM9 8.5h1.5v1.5h-1.5zM9 12h1.5v1.5h-1.5zM9 15.5h1.5v1.5h-1.5zM12.5 12h1.5v1.5h-1.5zM12.5 15.5h1.5v1.5h-1.5z" fill="#000"/>
+    </mask>
+  </defs>
+  <rect x="2.5" y="2.5" width="17" height="17" rx="4.4" mask="url(#cut)"/>
 </svg>

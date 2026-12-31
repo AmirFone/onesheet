@@ -1,6 +1,7 @@
 import type { Command, EditorState } from "prosemirror-state"
 import type { EditorView } from "prosemirror-view"
-import { createSignal, For, onCleanup, onMount, Show } from "solid-js"
+import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js"
+import { wearBullets } from "./bullets"
 import { backend, createSaver, on, type Reminder, type Settings, type Sheet } from "./backend"
 import { Backdrop, edgesOf, type Aim } from "./backdrop"
 import * as commands from "./commands"
@@ -11,12 +12,14 @@ import { MentionList, mentionAt, type MentionTarget } from "./mention-list"
 import { people, type Person } from "./outline"
 import { Popover } from "./popover"
 import { RowMenu, type RowMenuTarget } from "./row-menu"
+import { Peek } from "./peek"
 import { ReminderPicker } from "./reminder-picker"
 import { HIGHLIGHTS, rowsFromDoc } from "./schema"
 import { SettingsPanel } from "./settings-panel"
 import { changeSheet, rowIndexAt, sheetState } from "./sheet-state"
 import { starterRows } from "./starter"
-import { formatWhen } from "./time"
+import { formatReminder } from "./time"
+import { createZoom, type Zoom } from "./zoom"
 
 interface ReminderTarget {
   id: string
@@ -24,16 +27,17 @@ interface ReminderTarget {
   current?: Reminder
 }
 
-interface Upcoming {
+interface Upcoming extends Reminder {
   id: string
   text: string
-  at: number
+  veiled: boolean
 }
 
 type MenuKind = "main" | "reminders"
 
 export function App(props: { sheet: Sheet }) {
   const [settings, setSettings] = createSignal(props.sheet.settings)
+  createEffect(() => wearBullets(settings().bullets))
   const [query, setQuery] = createSignal("")
   const [finding, setFinding] = createSignal(false)
   const [typing, setTyping] = createSignal(false)
@@ -47,7 +51,12 @@ export function App(props: { sheet: Sheet }) {
   const [settingsOpen, setSettingsOpen] = createSignal(false)
   const [problem, setProblem] = createSignal<string | null>(null)
 
-  let mount!: HTMLElement
+  const [editor, setEditor] = createSignal<EditorView | null>(null)
+
+  const [zoomed, setZoomed] = createSignal(1)
+
+  let canvas!: HTMLDivElement
+  let zoom!: Zoom
   let search: HTMLInputElement | undefined
   let view!: EditorView
   let mentionKey: (event: KeyboardEvent) => boolean = () => false
@@ -84,9 +93,9 @@ export function App(props: { sheet: Sheet }) {
   const updateSettings = (change: Partial<Settings>) => {
     const next = { ...settings(), ...change }
     setSettings(next)
-    if (change.hideDone !== undefined) {
+    if (change.hideDone !== undefined || change.sinkDone !== undefined) {
       const { options } = sheetState(view.state)
-      view.dispatch(changeSheet(view.state.tr, { options: { ...options, hideDone: change.hideDone } }))
+      view.dispatch(changeSheet(view.state.tr, { options: { ...options, hideDone: next.hideDone, sinkDone: next.sinkDone } }))
     }
     attempt(backend.setSettings(next))
   }
@@ -96,16 +105,18 @@ export function App(props: { sheet: Sheet }) {
     ["Find", "⌘F", startFinding],
     [settings().hideDone ? "Show crossed off" : "Hide crossed off", "⇧⌘D", toggleDone],
     ["Fold everything", "⇧⌘.", () => run(commands.foldAll)],
+    ["See everything", "⇧⌘0", () => zoom.seeEverything()],
     ["New section", "⇧⌘N", () => run(commands.addCategory)],
     ["Settings", "⌘,", () => setSettingsOpen(true)],
   ]
 
   const refreshUpcoming = (state: EditorState) => {
-    const { rows, reminders } = sheetState(state)
+    const { rows, reminders, veiled } = sheetState(state)
     setUpcoming(
       rows
+        .map((row, i) => ({ ...row, veiled: veiled[i]! }))
         .filter((row) => !row.checked && reminders[row.id!])
-        .map((row) => ({ id: row.id!, text: row.node.textContent, at: reminders[row.id!]!.at }))
+        .map((row) => ({ id: row.id!, text: row.node.textContent, veiled: row.veiled, ...reminders[row.id!]! }))
         .sort((a, b) => a.at - b.at),
     )
   }
@@ -146,6 +157,7 @@ export function App(props: { sheet: Sheet }) {
         wholeRow,
         isSection: row.kind === "category",
         checked: row.checked,
+        blurred: home ? home.blurred : null,
         sections: rows
           .filter((other) => other.kind === "category" && other !== home)
           .map((other) => ({ id: other.id!, name: other.node.textContent || "New section" })),
@@ -174,7 +186,7 @@ export function App(props: { sheet: Sheet }) {
   onMount(() => {
     const firstRun = props.sheet.rows.length === 0
     const sheet = firstRun ? { ...props.sheet, rows: starterRows() } : props.sheet
-    view = createEditor(mount, sheet, {
+    view = createEditor(canvas, sheet, {
       openReminder,
       filterPerson: (name) => filter(`@${name}`),
       openRowMenu,
@@ -209,9 +221,22 @@ export function App(props: { sheet: Sheet }) {
         "Mod-Shift-d": act(toggleDone),
         "Mod-Shift-h": commands.highlight("yellow"),
         ...Object.fromEntries(HIGHLIGHTS.map((color, i) => [`Mod-${i + 1}`, commands.highlight(color)])),
+        "Mod-=": act(() => zoom.in()),
+        "Mod-+": act(() => zoom.in()),
+        "Mod--": act(() => zoom.out()),
+        "Mod-0": act(() => zoom.reset()),
+        "Mod-Shift-0": act(() => zoom.seeEverything()),
         "Mod-Shift-c": commands.toggleCategory,
+        "Mod-Shift-b": commands.toggleBlur,
         "Mod-Shift-n": commands.addCategory,
       },
+    })
+    setEditor(view)
+    zoom = createZoom(view, canvas, (next) => {
+      setZoomed(next)
+      setMention(null)
+      setRowMenu(null)
+      aimLight()
     })
     setEveryone(people(sheetState(view.state).rows))
     refreshUpcoming(view.state)
@@ -236,15 +261,19 @@ export function App(props: { sheet: Sheet }) {
     const blockSystemMenu = (event: Event) => settings().hideFromCapture && event.preventDefault()
     const wake = () => setTyping(false)
     window.addEventListener("mousemove", wake)
+    const lookAway = () => commands.hideRevealed(view.state, view.dispatch)
     window.addEventListener("focus", relabel)
+    window.addEventListener("blur", lookAway)
     window.addEventListener("resize", aimLight)
     document.addEventListener("contextmenu", blockSystemMenu)
     onCleanup(() => {
       clearInterval(timer)
       cancelAnimationFrame(aiming)
       stopHolding()
+      zoom.destroy()
       window.removeEventListener("mousemove", wake)
       window.removeEventListener("focus", relabel)
+      window.removeEventListener("blur", lookAway)
       window.removeEventListener("resize", aimLight)
       document.removeEventListener("contextmenu", blockSystemMenu)
       listeners.forEach((listener) => void listener.then((stop) => stop()))
@@ -259,7 +288,7 @@ export function App(props: { sheet: Sheet }) {
 
   return (
     <>
-      <Backdrop movement={settings().movement} aim={aim()} />
+      <Backdrop movement={settings().movement} aim={aim()} zoom={zoomed()} />
       <header class="bar" classList={{ "is-quiet": typing() && !query() && !finding() }} data-tauri-drag-region>
         <Show when={finding() || query()}>
           <input
@@ -283,6 +312,9 @@ export function App(props: { sheet: Sheet }) {
           />
         </Show>
         <span class="spacer" data-tauri-drag-region />
+        <Show when={zoomed() !== 1}>
+          <button class="scale" aria-label="Back to 100%" onClick={() => (zoom.reset(), view.focus())}>{Math.round(zoomed() * 100)}%</button>
+        </Show>
         <Show when={upcoming().length}>
           <button class="icon" aria-label="Reminders" innerHTML={CLOCK} onClick={(event) => openMenu("reminders", event)} />
         </Show>
@@ -320,7 +352,7 @@ export function App(props: { sheet: Sheet }) {
                 <For each={upcoming()}>
                   {(entry) => (
                     <button class="item" onClick={() => (closeMenu(), filter(""), run(commands.goToRow(entry.id)))}>
-                      <b>{entry.text || "Untitled row"}</b> <span>{formatWhen(entry.at)}</span>
+                      <b classList={{ "is-soft": entry.veiled }}>{entry.text || "Untitled row"}</b> <span>{formatReminder(entry)}</span>
                     </button>
                   )}
                 </For>
@@ -345,7 +377,11 @@ export function App(props: { sheet: Sheet }) {
         </p>
       </Show>
 
-      <main ref={mount} class="page" onScroll={() => (setMention(null), aimLight())} />
+      <main class="page" onScroll={() => (setMention(null), aimLight())}>
+        <div ref={canvas} class="canvas" />
+      </main>
+
+      <Show when={editor()}>{(view) => <Peek view={view()} onOpen={(id) => run(commands.goToRow(id))} />}</Show>
 
       <Show when={rowMenu()}>
         {(target) => (
@@ -355,6 +391,8 @@ export function App(props: { sheet: Sheet }) {
             onRemind={() => fromMenu(remindCurrentRow)}
             onCrossOff={() => fromMenu(commands.toggleChecked)}
             onMove={(direction) => run(direction === "up" ? commands.moveUp : commands.moveDown)}
+            onBlur={() => fromMenu(commands.toggleBlur)}
+            onIndent={(by) => run(by === 1 ? commands.indent : commands.outdent)}
             onMoveTo={(section) => fromMenu(commands.moveToSection(section))}
             onClose={() => setRowMenu(null)}
           />
@@ -374,8 +412,12 @@ export function App(props: { sheet: Sheet }) {
             anchor={target.anchor}
             current={target.current}
             nagMinutes={target.current?.nagMinutes ?? settings().nagMinutes}
-            onSet={(at, nag) => {
-              attempt(backend.setReminder(target.id, at.getTime(), nag))
+            onSet={(choice) => {
+              attempt(backend.setReminder(target.id, choice))
+              closeReminder()
+            }}
+            onAnswer={() => {
+              attempt(backend.answerReminder(target.id))
               closeReminder()
             }}
             onClear={() => {

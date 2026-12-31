@@ -1,4 +1,5 @@
 import * as chrono from "chrono-node"
+import type { ReminderChoice, Repeat } from "./backend"
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
@@ -28,12 +29,12 @@ export function parseWhen(text: string, now = new Date()): Date | null {
   return date > now ? date : null
 }
 
-const clock = (date: Date) =>
+export const clock = (date: Date) =>
   date
     .toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
     .replace(":00", "")
 
-const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate())
+export const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate())
 
 export function formatWhen(at: number, now = new Date()): string {
   const date = new Date(at)
@@ -44,20 +45,46 @@ export function formatWhen(at: number, now = new Date()): string {
   return date.toLocaleDateString("en-US", { month: "short", day: "numeric" })
 }
 
-export function formatWhenInFull(date: Date): string {
-  const day = date.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })
-  return `${day}, ${clock(date)}`
+export const formatReminder = ({ at, repeat }: ReminderChoice) => (repeat ? `${formatWhen(at)}, ${repeat}` : formatWhen(at))
+
+/** A bare clock time, like "3", "3:30pm" or "1530", keeps the chosen day. Anything else, like "in 20m", names its own. */
+export function readTime(text: string, day: Date, now = new Date()): Date | null {
+  const match = /^(?:at\s+)?(\d{1,2}):?(\d{2})?\s*(?:([ap])\.?m?\.?)?$/i.exec(text.trim())
+  if (!match) return parseWhen(text, now)
+  let hour = Number(match[1])
+  const minute = Number(match[2] ?? 0)
+  const half = match[3]?.toLowerCase()
+  if (hour > (half ? 12 : 23) || minute > 59 || (half && !hour)) return null
+  if (half) hour = (hour % 12) + (half === "p" ? 12 : 0)
+  else if (hour && hour < WAKING_HOUR) hour += 12
+  return atMinute(day, hour * 60 + minute)
 }
 
-export function presets(now = new Date()): { label: string; at: Date }[] {
-  const at = (days: number, hour: number) =>
-    new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, hour)
-  const toMonday = ((8 - now.getDay()) % 7) || 7
-  return [
-    { label: "In 30 minutes", at: new Date(now.getTime() + 30 * MINUTE) },
-    { label: "In 2 hours", at: new Date(now.getTime() + 120 * MINUTE) },
-    { label: "This evening", at: at(0, 18) },
-    { label: "Tomorrow morning", at: at(1, 9) },
-    { label: "Monday morning", at: at(toMonday, 9) },
-  ].filter((preset, i, all) => preset.at > now && all.findIndex((other) => +other.at === +preset.at) === i)
+export const atMinute = (day: Date, minute: number) =>
+  new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, minute)
+
+export const nextHour = (now = new Date()) =>
+  new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1)
+
+/** Six whole weeks, so the calendar keeps its height from month to month. */
+export function weeksOf(month: Date): Date[] {
+  const first = new Date(month.getFullYear(), month.getMonth(), 1)
+  return Array.from({ length: 42 }, (_, i) => new Date(first.getFullYear(), first.getMonth(), 1 - first.getDay() + i))
+}
+
+/** Moves a weekend to Monday when only weekdays count. */
+export function firstDate(at: Date, repeat: Repeat | null): Date {
+  const wait = repeat === "weekdays" ? ({ 6: 2, 0: 1 }[at.getDay()] ?? 0) : 0
+  return new Date(at.getFullYear(), at.getMonth(), at.getDate() + wait, at.getHours(), at.getMinutes(), at.getSeconds())
+}
+
+export function repeatName(repeat: Repeat | null, at: Date): string {
+  if (!repeat) return "Does not repeat"
+  return {
+    daily: "Daily",
+    weekdays: "Every weekday",
+    weekly: `Weekly on ${at.toLocaleDateString("en-US", { weekday: "long" })}`,
+    monthly: `Monthly on day ${at.getDate()}`,
+    yearly: `Yearly on ${at.toLocaleDateString("en-US", { month: "long", day: "numeric" })}`,
+  }[repeat]
 }

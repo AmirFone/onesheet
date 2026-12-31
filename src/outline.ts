@@ -18,6 +18,9 @@ export function outline(doc: Node): OutlineRow[] {
   return rows
 }
 
+/** How far in the first row of a section can start. Every other row is limited by the row above it. */
+export const DEEPEST_START = 4
+
 /** Index just past the last descendant of `rows[index]`. */
 export function subtreeEnd(rows: OutlineRow[], index: number): number {
   let end = index + 1
@@ -37,15 +40,36 @@ export function ancestors(rows: OutlineRow[], index: number): number[] {
   return found
 }
 
+/** Rows whose parent was deleted, or became a section. */
+function lostTheirParent(before: Node, after: Node): Set<string> {
+  const notes = new Set(outline(after).flatMap((row) => (row.kind === "note" ? [row.id] : [])))
+  const lost = new Set<string>()
+  const path: OutlineRow[] = []
+  for (const row of outline(before)) {
+    while (path.length && path.at(-1)!.depth >= row.depth) path.pop()
+    const parent = path.at(-1)
+    if (row.id && parent?.kind === "note" && !notes.has(parent.id)) lost.add(row.id)
+    path.push(row)
+  }
+  return lost
+}
+
 /**
  * Restores the outline invariants after any edit: every row has a unique id,
- * and no row is more than one level deeper than its parent. Siblings stay
- * siblings when the row above them is deleted.
+ * and no row is more than one level deeper than its parent. A row that
+ * lost its parent moves back to the left. One that never had any stays put, so
+ * a whole section can be indented.
  */
-export function normalize(doc: Node, tr: Transaction): boolean {
+export function normalize(doc: Node, tr: Transaction, before: Node): boolean {
+  let lost: Set<string> | undefined
   const seen = new Set<string>()
   const stack: { was: number; now: number }[] = []
   let changed = false
+  const startOf = ({ id, indent }: OutlineRow) => {
+    if (!indent) return 0
+    lost ??= lostTheirParent(before, doc)
+    return id && lost.has(id) ? 0 : Math.min(indent, DEEPEST_START)
+  }
 
   for (const row of outline(doc)) {
     const set = (name: keyof RowAttrs, value: unknown) => {
@@ -67,7 +91,7 @@ export function normalize(doc: Node, tr: Transaction): boolean {
       continue
     }
     while (stack.length && stack.at(-1)!.was >= row.indent) stack.pop()
-    const now = stack.length ? stack.at(-1)!.now + 1 : 0
+    const now = stack.length ? stack.at(-1)!.now + 1 : startOf(row)
     stack.push({ was: row.indent, now })
     set("indent", now)
   }
@@ -77,6 +101,8 @@ export function normalize(doc: Node, tr: Transaction): boolean {
 export interface ViewOptions {
   query: string
   hideDone: boolean
+  /** Crossed off rows go below the open ones. */
+  sinkDone?: boolean
 }
 
 export interface RowView {
@@ -175,8 +201,10 @@ export function dropSpot(rows: OutlineRow[], views: RowView[], from: number, to:
   }
   const above = rows.findLastIndex((_, i) => i < before && (i < from || i >= to) && !views[i]!.hidden)
   const folded = above >= 0 && rows[above]!.collapsed && views[above]!.hasChildren
-  const deepest = above < 0 ? 0 : Math.max(0, rows[above]!.depth + (folded ? 0 : 1))
-  const shallowest = Math.min(deepest, Math.max(0, rows[before]?.depth ?? 0))
+  const below = Math.max(0, rows[before]?.depth ?? 0)
+  const startsSection = above < 0 || rows[above]!.kind === "category"
+  const deepest = startsSection ? below : rows[above]!.depth + (folded ? 0 : 1)
+  const shallowest = Math.min(deepest, below)
   return { index: before, indent: Math.min(deepest, Math.max(shallowest, wanted)) }
 }
 

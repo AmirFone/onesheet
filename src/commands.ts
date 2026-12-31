@@ -1,8 +1,8 @@
 import { Fragment, Slice } from "prosemirror-model"
 import { TextSelection, type Command, type EditorState, type Transaction } from "prosemirror-state"
 import { highlightType, newId, rowNode, rowType, type Highlight } from "./schema"
-import { ancestors, dropSpot, outline, subtreeEnd, type DropSpot, type OutlineRow } from "./outline"
-import { caretAt, rowIndexAt, sheetState } from "./sheet-state"
+import { ancestors, DEEPEST_START, dropSpot, outline, subtreeEnd, type DropSpot, type OutlineRow } from "./outline"
+import { caretAt, changeSheet, rowIndexAt, sheetState } from "./sheet-state"
 
 export interface Block {
   rows: OutlineRow[]
@@ -38,21 +38,22 @@ function unfoldNewParents(tr: Transaction, rows: OutlineRow[], from: number, to:
   }
 }
 
+/** Moves the selection one level, section by section, so one that cannot move does not hold back the rest. */
 function shift(by: 1 | -1): Command {
   return (state, dispatch) => {
     const { rows, from, to } = selectedBlock(state)
-    const first = rows.slice(from, to).findIndex((row) => row.kind === "note") + from
-    if (first < from) return true
-    const limit = by === 1 ? (rows[first - 1]?.depth ?? -1) + 1 : 0
-    if (by === 1 ? rows[first]!.indent >= limit : rows[first]!.indent <= limit) return true
-
     const tr = state.tr
-    for (let i = first; i < to; i++) {
-      const row = rows[i]!
-      if (row.kind === "note") tr.setNodeAttribute(row.pos, "indent", Math.max(0, row.indent + by))
+    for (let first = from, end; first < to; first = end) {
+      end = first + 1
+      if (rows[first]!.kind === "category") continue
+      while (end < to && rows[end]!.kind === "note") end++
+      const above = rows[first - 1]
+      const limit = by === -1 ? 0 : above?.kind === "note" ? above.indent + 1 : DEEPEST_START
+      if (rows[first]!.indent * by >= limit * by) continue
+      for (const row of rows.slice(first, end)) tr.setNodeAttribute(row.pos, "indent", Math.max(0, row.indent + by))
+      if (by === -1) unfoldNewParents(tr, rows, first, end)
     }
-    if (by === -1) unfoldNewParents(tr, rows, first, to)
-    dispatch?.(tr.scrollIntoView())
+    if (tr.docChanged) dispatch?.(tr.scrollIntoView())
     return true
   }
 }
@@ -74,12 +75,13 @@ export const newRow: Command = (state, dispatch) => {
   const atEnd = $head.parentOffset === $head.parent.content.size
   const empty = $head.parent.content.size === 0
   const nested = (rows[index + 1]?.depth ?? -1) > row.depth
-  const childIndent = row.kind === "category" ? 0 : row.indent
+  const below = rows[index + 1]
+  const childIndent = row.kind === "note" ? row.indent : below?.kind === "note" ? below.indent : 0
 
   if (empty && row.kind === "note" && row.indent > 0 && state.selection.empty) return outdent(state, dispatch)
 
   if (atStart && !empty) {
-    tr.insert(row.pos, rowNode({ indent: childIndent }))
+    tr.insert(row.pos, rowNode({ indent: row.indent }))
   } else if (atEnd) {
     const hidesChildren = nested && row.collapsed && row.kind === "note"
     const after = hidesChildren ? subtreeEnd(rows, index) - 1 : index
@@ -166,8 +168,10 @@ function move(direction: -1 | 1): Command {
     }
     const neighbour = rows[direction === -1 ? target : to]!
     const crossesCategory = neighbour.kind === "category" && depth === 0
-    if (neighbour.depth !== depth && !crossesCategory) {
-      const before = direction === -1 ? target : neighbour.collapsed && neighbour.kind === "note" ? subtreeEnd(rows, to) : to + 1
+    const passesOrphans = direction === -1 && neighbour.kind === "category" && target < from - 1
+    const entersSection = direction === 1 && crossesCategory
+    if (depth >= 0 && (passesOrphans || entersSection || (neighbour.depth !== depth && !crossesCategory))) {
+      const before = passesOrphans ? target + 1 : direction === -1 ? target : neighbour.collapsed && neighbour.kind === "note" ? subtreeEnd(rows, to) : to + 1
       const spot = dropSpot(rows, sheetState(state).views, from, to, before, rows[from]!.indent)
       return dropBlock({ rows, from, selectedTo: to, to }, spot)(state, dispatch && ((tr) => dispatch(tr.scrollIntoView())))
     }
@@ -239,7 +243,7 @@ export const moveToSection =
     const section = indexOfId(state, id)
     if (section < 0 || rows[from]!.kind === "category") return false
     const stay = rows[to]?.kind === "note" ? to : from - 1
-    const spot = dropSpot(rows, sheetState(state).views, from, to, subtreeEnd(rows, section), 0)
+    const spot = dropSpot(rows, sheetState(state).views, from, to, subtreeEnd(rows, section), rows[section + 1]?.indent ?? 0)
     return dropBlock(block, spot)(state, dispatch && ((tr) => {
       const left = stay >= 0 && outline(tr.doc).find((row) => row.id === rows[stay]!.id)
       dispatch(left ? caretAt(tr, textEnd(left)) : tr)
@@ -256,7 +260,36 @@ function setChecked(state: EditorState, indexes: number[], checked: boolean) {
       : [index, ...ancestors(rows, index).filter((i) => rows[i]!.kind === "note")]
     for (const i of related) tr.setNodeAttribute(rows[i]!.pos, "checked", checked)
   }
+  if (sheetState(state).options.sinkDone) {
+    for (const index of new Set(indexes.flatMap((i) => [i, ...ancestors(rows, i)]))) sinkDoneAround(tr, rows[index]!.id!)
+  }
   return tr
+}
+
+/** Puts open rows before crossed off ones among the row's siblings. Each brings what is under it. */
+function sinkDoneAround(tr: Transaction, id: string) {
+  const rows = outline(tr.doc)
+  const index = rows.findIndex((row) => row.id === id)
+  if (rows[index]!.kind === "category") return
+  const parent = ancestors(rows, index)[0] ?? -1
+  const end = parent < 0 ? rows.findIndex((row, i) => i > index && row.kind === "category") : subtreeEnd(rows, parent)
+  const siblings: number[] = []
+  for (let i = parent + 1; i < (end < 0 ? rows.length : end); i = subtreeEnd(rows, i)) siblings.push(i)
+  if (siblings.some((i) => rows[i]!.depth !== rows[index]!.depth)) return
+
+  const sorted = [...siblings.filter((i) => !rows[i]!.checked), ...siblings.filter((i) => rows[i]!.checked)]
+  if (sorted.every((row, i) => row === siblings[i])) return
+  const { anchor, head } = tr.selection
+  const places = [anchor, head].map((pos) => {
+    const row = rows[rowIndexAt(rows, pos)]!
+    return { id: row.id, offset: pos - row.pos }
+  })
+  const blocks = sorted.flatMap((i) => rows.slice(i, subtreeEnd(rows, i)).map((row) => row.node))
+  const last = subtreeEnd(rows, siblings.at(-1)!) - 1
+  tr.replaceWith(startOf(rows, siblings[0]!), endOf(rows, last), blocks).setMeta(GLIDE, true)
+  const moved = new Map(outline(tr.doc).map((row) => [row.id, row.pos]))
+  const [from, to] = places.map((place) => moved.get(place.id)! + place.offset)
+  tr.setSelection(TextSelection.create(tr.doc, from!, to!))
 }
 
 /**
@@ -330,6 +363,33 @@ export const addCategory: Command = (state, dispatch) => {
   const end = state.doc.content.size
   const tr = state.tr.insert(end, rowNode({ kind: "category" }))
   dispatch?.(caretAt(tr, end + 1).scrollIntoView())
+  return true
+}
+
+const sectionAt = (rows: OutlineRow[], index: number) => rows.findLast((row, i) => i <= index && row.kind === "category")
+
+/** Blurs the section the caret is in, or clears it for good. */
+export const toggleBlur: Command = (state, dispatch) => {
+  const { rows } = sheetState(state)
+  const section = sectionAt(rows, rowIndexAt(rows, state.selection.head))
+  if (section) dispatch?.(changeSheet(state.tr.setNodeAttribute(section.pos, "blurred", !section.blurred), { revealed: null }))
+  return true
+}
+
+/** Lets a blurred section be read, with the caret at `pos` in it, until the caret leaves. */
+export const reveal =
+  (pos: number): Command =>
+  (state, dispatch) => {
+    const { rows } = sheetState(state)
+    const section = sectionAt(rows, rowIndexAt(rows, pos))
+    if (!section?.blurred) return false
+    dispatch?.(changeSheet(caretAt(state.tr, pos), { revealed: section.id }))
+    return true
+  }
+
+/** Blurs what is being read again. */
+export const hideRevealed: Command = (state, dispatch) => {
+  if (sheetState(state).revealed) dispatch?.(changeSheet(state.tr, { revealed: null }))
   return true
 }
 

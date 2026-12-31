@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { formatWhen, parseWhen, presets } from "../src/time"
+import { formatWhen, parseWhen, readTime, firstDate, repeatName, weeksOf } from "../src/time"
 
 const now = new Date(2026, 11, 30, 14, 0)
 const at = (month: number, day: number, hour: number, minute = 0, year = 2026) => new Date(year, month - 1, day, hour, minute)
@@ -44,8 +44,39 @@ describe("formatWhen", () => {
   })
 })
 
-it("offers only times still ahead", () => {
-  const evening = new Date(2026, 11, 30, 19, 0)
-  expect(presets(evening).every((preset) => preset.at > evening)).toBe(true)
-  expect(presets(evening).map((preset) => preset.label)).not.toContain("This evening")
+describe("readTime", () => {
+  const friday = at(1, 8, 0, 0, 2027)
+  it.each([
+    ["3", at(1, 8, 15, 0, 2027)],
+    ["3:30pm", at(1, 8, 15, 30, 2027)],
+    ["330p", at(1, 8, 15, 30, 2027)],
+    ["9", at(1, 8, 9, 0, 2027)],
+    ["12am", at(1, 8, 0, 0, 2027)],
+    ["1530", at(1, 8, 15, 30, 2027)],
+    ["in 20m", at(12, 30, 14, 20)],
+    ["tomorrow 9am", at(12, 31, 9)],
+  ])("reads %s", (text, expected) => {
+    expect(readTime(text, friday, now)).toEqual(expected)
+  })
+  it.each(["", "25", "13pm", "3:75", "soon"])("rejects %j", (text) => {
+    expect(readTime(text, friday, now)).toBeNull()
+  })
+})
+
+describe("the calendar", () => {
+  it("shows six whole weeks from a Sunday", () => {
+    const days = weeksOf(at(12, 30, 9))
+    expect(days).toHaveLength(42)
+    expect(days[0]).toEqual(at(11, 29, 0))
+    expect(days[41]).toEqual(at(1, 9, 0, 0, 2027))
+  })
+  it("starts a weekday reminder on Monday when a weekend is picked", () => {
+    expect(firstDate(at(1, 2, 9, 0, 2027), "weekdays")).toEqual(at(1, 4, 9, 0, 2027))
+    expect(firstDate(at(1, 3, 9, 0, 2027), "weekdays")).toEqual(at(1, 4, 9, 0, 2027))
+    expect(firstDate(at(1, 2, 9, 0, 2027), "weekly")).toEqual(at(1, 2, 9, 0, 2027))
+  })
+  it("names repeats after the chosen date", () => {
+    expect(repeatName("weekly", at(12, 31, 9))).toBe("Weekly on Thursday")
+    expect(repeatName("yearly", at(12, 31, 9))).toBe("Yearly on December 31")
+  })
 })

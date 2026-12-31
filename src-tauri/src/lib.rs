@@ -17,7 +17,7 @@ use tauri::{
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
-use reminders::Reminder;
+use reminders::{Reminder, Repeat};
 use store::{Row, Settings, Sheet, Store};
 
 const TICK: Duration = Duration::from_millis(500);
@@ -57,9 +57,15 @@ fn change_reminders(app: &AppHandle, change: impl FnOnce(&mut Reminders)) -> tau
 }
 
 #[tauri::command]
-fn set_reminder(id: String, at: i64, nag_minutes: u32, app: AppHandle) -> tauri::Result<()> {
+fn set_reminder(
+    id: String,
+    at: i64,
+    nag_minutes: u32,
+    repeat: Option<Repeat>,
+    app: AppHandle,
+) -> tauri::Result<()> {
     change_reminders(&app, |reminders| {
-        reminders.insert(id, Reminder::new(at, nag_minutes));
+        reminders.insert(id, Reminder::new(at, nag_minutes, repeat));
     })
 }
 
@@ -79,10 +85,30 @@ fn postpone_reminder(id: String, app: AppHandle) -> tauri::Result<()> {
     })
 }
 
-/// The editor owns the rows, so it is asked to check the row off.
+/// Returns whether the reminder will be back on a later date.
+fn answer(app: &AppHandle, id: &str) -> tauri::Result<bool> {
+    let mut returns = false;
+    change_reminders(app, |reminders| {
+        if let Some(next) = reminders.remove(id).and_then(|it| it.answered(now())) {
+            reminders.insert(id.into(), next);
+            returns = true;
+        }
+    })?;
+    Ok(returns)
+}
+
+#[tauri::command]
+fn answer_reminder(id: String, app: AppHandle) -> tauri::Result<()> {
+    answer(&app, &id).map(drop)
+}
+
+/// The editor owns the rows, so it is asked to check the row off. A repeating
+/// row is only done for now: checked off, it would stay silent next time.
 #[tauri::command]
 fn complete_row(id: String, app: AppHandle) -> tauri::Result<()> {
-    clear_reminder(id.clone(), app.clone())?;
+    if answer(&app, &id)? {
+        return Ok(());
+    }
     app.emit_to("main", "complete-row", id)
 }
 
@@ -322,6 +348,7 @@ pub fn run() {
             save_rows,
             set_reminder,
             clear_reminder,
+            answer_reminder,
             postpone_reminder,
             complete_row,
             open_row,

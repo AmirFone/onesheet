@@ -2,10 +2,30 @@ import { invoke } from "@tauri-apps/api/core"
 import { listen } from "@tauri-apps/api/event"
 import type { Row } from "./schema"
 
-export interface Reminder {
+export type Repeat = "daily" | "weekdays" | "weekly" | "monthly" | "yearly"
+
+export interface ReminderChoice {
   at: number
   nagMinutes: number
+  repeat?: Repeat | null
+}
+
+export interface Reminder extends ReminderChoice {
   nextAt: number
+}
+
+export type BulletShape = "dot" | "ring" | "square" | "box" | "diamond" | "dash" | "arrow"
+
+export interface BulletStyle {
+  shape: BulletShape
+  /** Any CSS color. */
+  color: string
+}
+
+export interface Bullets {
+  main: BulletStyle
+  sub: BulletStyle
+  size: "small" | "medium" | "large"
 }
 
 export interface Settings {
@@ -15,14 +35,18 @@ export interface Settings {
   showInDock: boolean
   launchAtLogin: boolean
   hideDone: boolean
+  /** Crossing a row off moves it below the open rows around it. */
+  sinkDone: boolean
   /** How far the light behind the notes wanders, 0 to 100. */
   movement: number
+  bullets: Bullets
 }
 
 export interface DueReminder {
   id: string
   text: string
   category: string | null
+  blurred: boolean
   at: number
   nagMinutes: number
 }
@@ -47,8 +71,10 @@ export const on = <Name extends keyof Events>(name: Name, handle: (payload: Even
 export const backend = {
   load: () => invoke<Sheet>("load"),
   saveRows: (rows: Row[]) => invoke<void>("save_rows", { rows }),
-  setReminder: (id: string, at: number, nagMinutes: number) => invoke<void>("set_reminder", { id, at, nagMinutes }),
+  setReminder: (id: string, choice: ReminderChoice) => invoke<void>("set_reminder", { id, ...choice }),
   clearReminder: (id: string) => invoke<void>("clear_reminder", { id }),
+  /** Ends it, or moves a repeating one to its next date. */
+  answerReminder: (id: string) => invoke<void>("answer_reminder", { id }),
   postponeReminder: (id: string) => invoke<void>("postpone_reminder", { id }),
   completeRow: (id: string) => invoke<void>("complete_row", { id }),
   openRow: (id: string) => invoke<void>("open_row", { id }),

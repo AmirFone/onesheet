@@ -22,14 +22,15 @@ const LIGHT: [number, string][] = [
   [0.09, "rgb(158 87 65)"],
   [0.12, "rgb(134 97 94)"],
   [0.15, "rgb(110 102 116)"],
-  [0.18, "rgb(94 106 127)"],
-  [0.2, "rgb(91 106 126)"],
+  [0.18, "rgb(92 104 124)"],
+  [0.2, "rgb(89 104 124)"],
 ]
 const FROM = LIGHT[0]![0]
 const TO = LIGHT.at(-1)![0]
 const FADE = 0.08
 const GAP = 8
 const WIDEST = 1000
+const DOTS = 9
 const STIFFNESS = 90
 const DAMPING = 17
 
@@ -53,10 +54,10 @@ const edgeAt = (y: number, width: number, height: number, { seconds, amount }: D
   return width * (0.68 + 0.51 * v - 0.05 * v * v + drift)
 }
 
-/** How wide the bands of color are at `y`, around 1. They swell and thin like wax. */
+/** How far the warm bands swell at `y`, from 1 up, like wax. The blue beside them thins by as much, so it never spreads. */
 const swellAt = (y: number, width: number, height: number, { seconds, amount }: Drift) => {
   const v = y / Math.max(width, height)
-  return 1 + amount * (0.14 * wave(v, seconds, 89, 0.7) + 0.08 * wave(v, seconds, -137, 1.1))
+  return 1 + amount * (0.07 * (1 + wave(v, seconds, 89, 0.7)) + 0.04 * (1 + wave(v, seconds, -137, 1.1)))
 }
 
 export const edgesOf = (elements: Iterable<Element>): Aim["edges"] =>
@@ -65,12 +66,15 @@ export const edgesOf = (elements: Iterable<Element>): Aim["edges"] =>
     return width && bottom > 0 && top < innerHeight ? [{ top: Math.max(0, top), right }] : []
   })
 
+/** The dots spread as the sheet grows and start over at each doubling, so zooming has no end. They never crowd, which would lighten the blue. */
+const dotGap = (zoom: number) => `${DOTS * 2 ** (Math.log2(zoom) - Math.floor(Math.log2(zoom)))}px`
+
 /** How far the light moves right to clear all text, or left to lean toward the current row. */
 function restingPlace({ y, edges }: Aim, width: number, height: number, drift: Drift) {
   const lean = width * 0.1 * (0.4 - Math.min(1, Math.max(0, y / height)))
   const fade = FADE * Math.min(width, WIDEST)
   return Math.max(lean, ...edges.map(({ top, right }) =>
-    right + GAP + fade * swellAt(top, width, height, drift) - edgeAt(top, width, height, drift)))
+    right + GAP + fade / swellAt(top, width, height, drift) - edgeAt(top, width, height, drift)))
 }
 
 function strip(width: number) {
@@ -86,7 +90,7 @@ function strip(width: number) {
 }
 
 /** A blade of light on a midnight ground. It drifts far slower than a lava lamp, and holds still for Reduce Motion. */
-export function Backdrop(props: { movement: number; aim: Aim }) {
+export function Backdrop(props: { movement: number; aim: Aim; zoom: number }) {
   let canvas!: HTMLCanvasElement
   let light: HTMLCanvasElement | undefined
   let place: number | undefined
@@ -107,13 +111,16 @@ export function Backdrop(props: { movement: number; aim: Aim }) {
     context.fillStyle = ground
     context.fillRect(0, 0, width, height)
     context.fillStyle = LIGHT.at(-1)![1]
-    const reach = FROM * Math.min(width, WIDEST)
+    const dark = Math.round((-FROM / (TO - FROM)) * light!.width)
+    const warm = light!.width - dark
     for (let y = 0; y < height; y += LINE) {
-      const wide = light!.width * swellAt(y, width, height, drift)
-      const x = edgeAt(y, width, height, drift) + place! + reach * (wide / light!.width)
-      if (x > width) continue
-      context.drawImage(light!, x, y, wide, LINE)
-      const end = Math.floor(x + wide) - 1
+      const swell = swellAt(y, width, height, drift)
+      const edge = edgeAt(y, width, height, drift) + place!
+      if (edge - dark > width) continue
+      // One point of overlap, so no seam shows where the two halves meet between pixels.
+      context.drawImage(light!, 0, 0, dark + 1, 1, edge - dark / swell, y, dark / swell + 1, LINE)
+      context.drawImage(light!, dark, 0, warm, 1, edge, y, warm * swell, LINE)
+      const end = Math.floor(edge + warm * swell) - 1
       if (end < width) context.fillRect(end, y, width - end, LINE)
     }
   }
@@ -175,7 +182,7 @@ export function Backdrop(props: { movement: number; aim: Aim }) {
     clearTimeout(rest)
   })
   return (
-    <div class="backdrop" aria-hidden="true">
+    <div class="backdrop" aria-hidden="true" style={{ "--dots": dotGap(props.zoom) }}>
       <canvas ref={canvas} />
     </div>
   )

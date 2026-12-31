@@ -18,6 +18,8 @@ export interface RowAttrs {
   indent: number
   checked: boolean
   collapsed: boolean
+  /** On a section: the rows under it cannot be read until they are revealed. */
+  blurred: boolean
 }
 
 export interface Span {
@@ -47,6 +49,7 @@ export const schema = new Schema({
         indent: { default: 0 },
         checked: { default: false },
         collapsed: { default: false },
+        blurred: { default: false },
       },
       parseDOM: [
         {
@@ -57,6 +60,7 @@ export const schema = new Schema({
             indent: Number(dom.dataset.indent),
             checked: dom.dataset.checked === "true",
             collapsed: dom.dataset.collapsed === "true",
+            blurred: dom.dataset.blurred === "true",
           }),
         },
       ],
@@ -69,6 +73,7 @@ export const schema = new Schema({
           "data-indent": attrs.indent,
           "data-checked": attrs.checked,
           "data-collapsed": attrs.collapsed,
+          "data-blurred": attrs.blurred,
         },
         0,
       ],
@@ -112,8 +117,8 @@ export function rowsFromDoc(doc: Node): Row[] {
       const mark = highlightType.isInSet(child.marks)
       content.push(mark ? { text: child.text!, highlight: mark.attrs.color } : { text: child.text! })
     })
-    const { id, kind, indent, checked, collapsed } = attrsOf(node)
-    rows.push({ id: id ?? newId(), kind, indent, checked, collapsed, content })
+    const { id, kind, indent, checked, collapsed, blurred } = attrsOf(node)
+    rows.push({ id: id ?? newId(), kind, indent, checked, collapsed, blurred, content })
   })
   return rows
 }

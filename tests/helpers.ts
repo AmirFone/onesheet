@@ -12,12 +12,18 @@ export const settings: Settings = {
   showInDock: false,
   launchAtLogin: true,
   hideDone: false,
+  sinkDone: true,
   movement: 50,
+  bullets: {
+    main: { shape: "dot", color: "#ffc05a" },
+    sub: { shape: "ring", color: "#a5c8f2" },
+    size: "medium",
+  },
 }
 
 /**
  * One row per line, two spaces per level. "# " is a category, "x " is checked,
- * "+ " is folded, and "|" marks the caret or, twice, the ends of a selection.
+ * "+ " is folded, "~ " is blurred, and "|" marks the caret or, twice, the ends of a selection.
  */
 export function sheet(source: string, options: Partial<Settings> = {}): EditorState {
   const lines = source.split("\n").filter((line) => line.trim())
@@ -26,7 +32,7 @@ export function sheet(source: string, options: Partial<Settings> = {}): EditorSt
   const rows: Row[] = lines.map((line, index) => {
     const indent = (/^ */.exec(line)![0].length - base) / 2
     let text = line.trim()
-    const flags = { "# ": false, "x ": false, "+ ": false }
+    const flags = { "# ": false, "x ": false, "+ ": false, "~ ": false }
     for (let flag; (flag = Object.keys(flags).find((prefix) => `${text} `.startsWith(prefix))); ) {
       flags[flag as keyof typeof flags] = true
       text = text.slice(2)
@@ -43,6 +49,7 @@ export function sheet(source: string, options: Partial<Settings> = {}): EditorSt
       indent,
       checked: flags["x "],
       collapsed: flags["+ "],
+      blurred: flags["~ "],
       content: text ? [{ text }] : [],
     }
   })
@@ -64,7 +71,7 @@ export function show(state: EditorState): string {
       const inside = (pos: number) => pos >= start && pos <= start + text.length
       if (!empty && inside(to)) text = `${text.slice(0, to - start)}|${text.slice(to - start)}`
       if (inside(from) && from <= start + row.node.content.size) text = `${text.slice(0, from - start)}|${text.slice(from - start)}`
-      const flags = (row.kind === "category" ? "# " : "") + (row.checked ? "x " : "") + (row.collapsed ? "+ " : "")
+      const flags = (row.kind === "category" ? "# " : "") + (row.checked ? "x " : "") + (row.collapsed ? "+ " : "") + (row.blurred ? "~ " : "")
       return "  ".repeat(row.indent) + flags + (text || "_")
     })
     .join("\n")

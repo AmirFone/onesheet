@@ -37,12 +37,44 @@ pub struct Row {
     pub indent: u32,
     pub checked: bool,
     pub collapsed: bool,
+    /// On a section: its rows cannot be read until they are revealed.
+    #[serde(default)]
+    pub blurred: bool,
     pub content: Vec<Span>,
 }
 
 impl Row {
     pub fn text(&self) -> String {
         self.content.iter().map(|span| span.text.as_str()).collect()
+    }
+}
+
+/// How bullets look. The page owns the names of shapes and sizes.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Bullets {
+    pub main: BulletStyle,
+    pub sub: BulletStyle,
+    pub size: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BulletStyle {
+    pub shape: String,
+    pub color: String,
+}
+
+impl Default for Bullets {
+    fn default() -> Self {
+        let style = |shape: &str, color: &str| BulletStyle {
+            shape: shape.into(),
+            color: color.into(),
+        };
+        Self {
+            main: style("dot", "#ffc05a"),
+            sub: style("ring", "#a5c8f2"),
+            size: "medium".into(),
+        }
     }
 }
 
@@ -55,8 +87,11 @@ pub struct Settings {
     pub show_in_dock: bool,
     pub launch_at_login: bool,
     pub hide_done: bool,
+    /// Crossing a row off moves it below the open rows around it.
+    pub sink_done: bool,
     /// How far the light behind the notes wanders, 0 to 100.
     pub movement: u8,
+    pub bullets: Bullets,
 }
 
 impl Default for Settings {
@@ -68,7 +103,9 @@ impl Default for Settings {
             show_in_dock: false,
             launch_at_login: true,
             hide_done: false,
+            sink_done: true,
             movement: 50,
+            bullets: Bullets::default(),
         }
     }
 }
@@ -88,6 +125,7 @@ pub struct DueReminder {
     pub id: String,
     pub text: String,
     pub category: Option<String>,
+    pub blurred: bool,
     pub at: i64,
     pub nag_minutes: u32,
 }
@@ -97,10 +135,12 @@ impl Sheet {
     /// reminder; undoing that brings the reminder back.
     pub fn due(&self, now: i64) -> Vec<DueReminder> {
         let mut category = None;
+        let mut blurred = false;
         let mut due = Vec::new();
         for row in &self.rows {
             if row.kind == RowKind::Category {
                 category = Some(row.text());
+                blurred = row.blurred;
             }
             let Some(reminder) = self.reminders.get(&row.id) else {
                 continue;
@@ -110,6 +150,7 @@ impl Sheet {
                     id: row.id.clone(),
                     text: row.text(),
                     category: category.clone().filter(|_| row.kind == RowKind::Note),
+                    blurred: blurred && row.kind == RowKind::Note,
                     at: reminder.at,
                     nag_minutes: reminder.nag_minutes,
                 });
@@ -236,6 +277,7 @@ mod tests {
             indent: 0,
             checked: false,
             collapsed: false,
+            blurred: false,
             content: vec![Span {
                 text: text.into(),
                 highlight: None,
@@ -249,7 +291,7 @@ mod tests {
                 row("work", RowKind::Category, "Work"),
                 row("call", RowKind::Note, "Call the bank"),
             ],
-            reminders: BTreeMap::from([("call".into(), Reminder::new(1_000, 10))]),
+            reminders: BTreeMap::from([("call".into(), Reminder::new(1_000, 10, None))]),
             settings: Settings::default(),
         }
     }
@@ -260,6 +302,23 @@ mod tests {
         assert_eq!(due.len(), 1);
         assert_eq!(due[0].text, "Call the bank");
         assert_eq!(due[0].category.as_deref(), Some("Work"));
+    }
+
+    #[test]
+    fn a_reminder_in_a_blurred_section_is_blurred_too() {
+        let mut sheet = sheet_with_reminder();
+        assert!(!sheet.due(1_000)[0].blurred);
+        sheet.rows[0].blurred = true;
+        assert!(sheet.due(1_000)[0].blurred);
+    }
+
+    #[test]
+    fn notes_saved_before_sections_could_blur_still_open() {
+        let row: Row = serde_json::from_str(
+            r#"{"id":"a","kind":"note","indent":0,"checked":false,"collapsed":false,"content":[]}"#,
+        )
+        .unwrap();
+        assert!(!row.blurred);
     }
 
     #[test]
@@ -336,6 +395,8 @@ mod tests {
         assert_eq!(sheet.settings.nag_minutes, 5);
         assert!(sheet.settings.hide_from_capture);
         assert_eq!(sheet.settings.movement, 50);
+        assert!(sheet.settings.sink_done);
+        assert_eq!(sheet.settings.bullets, Bullets::default());
     }
 
     #[test]

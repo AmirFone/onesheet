@@ -6,6 +6,7 @@ const row = (indent: number, ...content: Span[]): Row => ({
   indent,
   checked: false,
   collapsed: false,
+  blurred: false,
   content,
 })
 const category = (text: string): Row => ({ ...row(0, { text }), kind: "category" })

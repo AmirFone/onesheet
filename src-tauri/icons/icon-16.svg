@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#080d26"/>
+      <stop offset="1" stop-color="#040611"/>
+    </linearGradient>
+    <radialGradient id="light" gradientUnits="userSpaceOnUse" cx="-500" cy="1290" r="1860">
+      <stop offset=".700" stop-color="#5d7498" stop-opacity="0"/>
+      <stop offset=".722" stop-color="#5d7498" stop-opacity=".16"/>
+      <stop offset=".738" stop-color="#5d7498" stop-opacity=".55"/>
+      <stop offset=".750" stop-color="#6d84a8"/>
+      <stop offset=".760" stop-color="#cdbba6"/>
+      <stop offset=".768" stop-color="#ffe0b6"/>
+      <stop offset=".784" stop-color="#ff9447"/>
+      <stop offset=".802" stop-color="#f76510"/>
+      <stop offset=".850" stop-color="#e9590f"/>
+      <stop offset=".890" stop-color="#c2562c"/>
+      <stop offset=".935" stop-color="#8b5c58"/>
+      <stop offset=".985" stop-color="#59687c"/>
+    </radialGradient>
+    <radialGradient id="dots" gradientUnits="userSpaceOnUse" cx="-500" cy="1290" r="1860">
+      <stop offset=".2" stop-color="#7d95dc" stop-opacity="0.57"/>
+      <stop offset=".6" stop-color="#8fa8ee" stop-opacity="0.84"/>
+      <stop offset=".72" stop-color="#c3d2ff" stop-opacity="1.00"/>
+      <stop offset=".765" stop-color="#fff"/>
+      <stop offset=".8" stop-color="#ffe3c2" stop-opacity="1.00"/>
+      <stop offset="1" stop-color="#ffe3c2" stop-opacity="0.81"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".3"/>
+      <stop offset=".35" stop-color="#fff" stop-opacity=".07"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".05"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#night)"/>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#light)"/>
+  <g fill="url(#dots)">
+    <rect x="192" y="192" width="64" height="64"/><rect x="384" y="192" width="64" height="64"/><rect x="576" y="192" width="64" height="64"/><rect x="768" y="192" width="64" height="64"/><rect x="192" y="384" width="64" height="64"/><rect x="384" y="384" width="64" height="64"/><rect x="576" y="384" width="64" height="64"/><rect x="768" y="384" width="64" height="64"/><rect x="192" y="576" width="64" height="64"/><rect x="384" y="576" width="64" height="64"/><rect x="576" y="576" width="64" height="64"/><rect x="768" y="576" width="64" height="64"/><rect x="192" y="768" width="64" height="64"/><rect x="384" y="768" width="64" height="64"/><rect x="576" y="768" width="64" height="64"/><rect x="768" y="768" width="64" height="64"/>
+  </g>
+  <rect x="102" y="102" width="820" height="820" rx="184" fill="none" stroke="url(#rim)" stroke-width="4"/>
+</svg>

@@ -1,6 +1,7 @@
 import type { EditorView } from "prosemirror-view"
 import { changeSheet, rowIndexAt, sheetState, type SheetState } from "./sheet-state"
 import type { EditorState } from "prosemirror-state"
+import { scaleOf } from "./zoom"
 
 const GROWING = 480
 const DOUBLE_CLICK = 200
@@ -50,8 +51,9 @@ function slideFrom(view: EditorView) {
   const before = new Map(shown().map(({ id, top }) => [id, top]))
   return () => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    const scale = scaleOf(view)
     for (const { element, id, top } of shown()) {
-      const by = (before.get(id) ?? top) - top
+      const by = ((before.get(id) ?? top) - top) / scale
       if (by) element.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: GLIDING, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" })
     }
   }
@@ -71,7 +73,7 @@ export function updateInPlace(view: EditorView, next: EditorState, glide: boolea
   slide?.()
   if (!row) return
 
-  const page = view.dom.parentElement!
+  const page = view.dom.closest(".page")!
   const end = performance.now() + GROWING
   let steady = true
   const letGo = () => (steady = false)

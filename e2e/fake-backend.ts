@@ -21,7 +21,13 @@ const settings: Settings = {
   showInDock: false,
   launchAtLogin: true,
   hideDone: false,
+  sinkDone: true,
   movement: 50,
+  bullets: {
+    main: { shape: "dot", color: "#ffc05a" },
+    sub: { shape: "ring", color: "#a5c8f2" },
+    size: "medium",
+  },
 }
 
 export const row = (text: string, indent = 0, extra: Partial<Row> = {}): Row => ({
@@ -30,6 +36,7 @@ export const row = (text: string, indent = 0, extra: Partial<Row> = {}): Row => 
   indent,
   checked: false,
   collapsed: false,
+  blurred: false,
   content: text ? [{ text }] : [],
   ...extra,
 })
@@ -53,7 +60,7 @@ async function open(page: Page, path: string, sheet: Partial<Sheet>) {
           window.calls.push({ command, args })
           if (command === "load") return initial
           if (command === "set_reminder") {
-            reminders[args.id!] = { at: args.at!, nagMinutes: args.nagMinutes!, nextAt: args.at! }
+            reminders[args.id!] = { at: args.at!, nagMinutes: args.nagMinutes!, nextAt: args.at!, repeat: args.repeat }
             window.emit("reminders", { ...reminders })
           }
           if (command === "clear_reminder") {

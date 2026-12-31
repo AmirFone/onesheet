@@ -25,18 +25,22 @@ Works on Apple silicon and Intel, macOS 13 or later.
 | | |
 |---|---|
 | Show or hide from anywhere | `⌃⌥N`, or the menu bar icon |
-| Indent, outdent | `Tab`, `Shift Tab` |
+| Indent, outdent | `Tab`, `Shift Tab`. Select several rows, or a whole section, to move them together |
 | Cross off | `⌘↩`, or click the bullet |
+| Change how bullets look | **Settings**, then **Bullets**: shape, color and size for main points and subpoints |
 | Everything a row can do | Double click it, or right click |
 | Remind me | `⌘R`. Type `3pm`, `in 20m`, `fri 2pm` |
 | Highlight | `⌘1` to `⌘5` for the row, or select words first |
 | Move a row and everything under it | `⌥↑`, `⌥↓`, or drag its bullet. Drag sideways to change the level |
 | Move a row to another section | Double click it, then **Move to section** |
 | Fold a row, fold everything | `⌘.`, `⇧⌘.` |
-| New section | `#` then Space |
+| Zoom in and out | Pinch, `⌘` and scroll, or `⌘+` and `⌘-`. `⌘0` goes back to 100%, `⇧⌘0` shows everything at once |
+| New section | **New section** in the menu, `⇧⌘N`, or `#` then Space |
+| Blur a sensitive section | `⇧⌘B`, or double click a row. Click the blurred rows to read them. They blur again when you leave |
+| Look inside a folded section | Rest the pointer on it |
 | Tag a person | `@name`, then `⌘` click it to see only their rows |
 
-A reminder appears in the corner of your screen and comes back every 10 minutes until you answer it. You can change the interval for one reminder or for all of them.
+A reminder appears in the corner of your screen and comes back every 10 minutes until you answer it. You can change the interval for one reminder or for all of them. A reminder can also repeat daily, on weekdays, weekly, monthly or yearly. **Got it** then moves it to its next date.
 
 The light behind your notes moves aside for long rows and drifts very slowly. **Movement** in Settings sets how much, down to not at all.
 

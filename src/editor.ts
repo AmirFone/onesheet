@@ -9,7 +9,7 @@ import * as commands from "./commands"
 import { updateInPlace } from "./focus"
 import { RowNodeView, type OpenReminder } from "./row-view"
 import { attrsOf, docFromRows } from "./schema"
-import { caretAt, sheetPlugin } from "./sheet-state"
+import { caretAt, rowIndexAt, sheetPlugin, sheetState } from "./sheet-state"
 
 export interface EditorHooks {
   openReminder: OpenReminder
@@ -63,7 +63,7 @@ export function createState(sheet: Sheet, shortcuts: Record<string, Command> = {
         "Mod-Shift-z": redo,
       }),
       history(),
-      sheetPlugin({ query: "", hideDone: sheet.settings.hideDone }, sheet.reminders),
+      sheetPlugin({ query: "", hideDone: sheet.settings.hideDone, sinkDone: sheet.settings.sinkDone }, sheet.reminders),
       new Plugin({
         props: {
           clipboardTextSerializer: textFromSlice,
@@ -105,7 +105,9 @@ export function createEditor(mount: HTMLElement, sheet: Sheet, hooks: EditorHook
         hooks.openRowMenu(event, !onSelection)
       },
     },
-    handleClick(_, __, event) {
+    handleClick(view, pos, event) {
+      const { rows, veiled } = sheetState(view.state)
+      if (veiled[rowIndexAt(rows, pos)] && event.button === 0) return commands.reveal(pos)(view.state, view.dispatch)
       const person = (event.target as HTMLElement).closest<HTMLElement>(".mention")?.dataset.person
       if (!person || !event.metaKey) return false
       hooks.filterPerson(person)

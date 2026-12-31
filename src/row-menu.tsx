@@ -13,6 +13,8 @@ export interface RowMenuTarget {
   wholeRow: boolean
   isSection: boolean
   checked: boolean
+  /** Whether the section it is in is blurred, or null outside any section. */
+  blurred: boolean | null
   sections: { id: string; name: string }[]
 }
 
@@ -23,6 +25,8 @@ export function RowMenu(props: {
   onRemind: () => void
   onCrossOff: () => void
   onMove: (direction: "up" | "down") => void
+  onBlur: () => void
+  onIndent: (by: 1 | -1) => void
   onMoveTo: (section: string) => void
   onClose: () => void
 }) {
@@ -56,6 +60,13 @@ export function RowMenu(props: {
         </Show>
         <Item label="Move up" keys="⌥↑" act={() => props.onMove("up")} />
         <Item label="Move down" keys="⌥↓" act={() => props.onMove("down")} />
+        <Show when={!props.target.isSection}>
+          <Item label="Indent" keys="⇥" act={() => props.onIndent(1)} />
+          <Item label="Outdent" keys="⇧⇥" act={() => props.onIndent(-1)} />
+        </Show>
+        <Show when={props.target.blurred !== null}>
+          <Item label={props.target.blurred ? "Stop blurring section" : "Blur section"} keys="⇧⌘B" act={props.onBlur} />
+        </Show>
         <Show when={!props.target.isSection && props.target.sections.length}>
           <Item label="Move to section" keys="›" act={() => setChoosing(true)} />
         </Show>
